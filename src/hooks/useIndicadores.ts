@@ -105,8 +105,13 @@ export default function useIndicadores({
   |
   */
 
+  // Los archivados conservan su historial, pero no generan producción ni saldo pendiente.
+  const tratamientosActivos = tratamientosFiltrados.filter(
+    (item) => (item as Tratamiento & { archivado?: boolean | null }).archivado !== true
+  );
+
   const ingresos =
-    tratamientosFiltrados.reduce(
+    tratamientosActivos.reduce(
       (
         total,
         item
@@ -119,7 +124,7 @@ export default function useIndicadores({
     );
 
   const cobrado =
-    tratamientosFiltrados.reduce(
+    tratamientosActivos.reduce(
       (
         total,
         item
