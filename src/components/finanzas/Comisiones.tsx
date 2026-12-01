@@ -28,6 +28,13 @@ type PagoComision = {
   monto_aplicado_moneda_tratamiento?: number | null;
   tipo_cambio?: number | null;
   comision_banco?: number;
+  // FIN04: recuperacion acumulada calculada en Supabase.
+  comision_banco_recuperacion?: number | null;
+  laboratorio_recuperado?: number | null;
+  especialista_recuperado?: number | null;
+  laboratorio_pendiente?: number | null;
+  especialista_pendiente?: number | null;
+  base_comision_doctor?: number | null;
   es_cargo_adicional?: boolean;
   cargo_adicional_id?: number | null;
   comision_doctor_porcentaje?: number | null;

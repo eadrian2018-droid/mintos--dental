@@ -61,6 +61,8 @@ type CierreFinanciero = {
 };
 
 type Props = {
+  mesSeleccionado: string;
+  onMesSeleccionado: (mes: string) => void;
 
   cobradoMXN: number;
 
@@ -114,6 +116,8 @@ const MESES = [
 ];
 
 export default function CierreMensual({
+  mesSeleccionado,
+  onMesSeleccionado,
 
   cobradoMXN,
 
@@ -183,8 +187,13 @@ export default function CierreMensual({
   }, []);
 
   const fechaLocal = obtenerFechaLocalMintOS();
-  const anioActual = Number(fechaLocal.slice(0, 4));
-  const mesActual = Number(fechaLocal.slice(5, 7));
+  const mesCalendario = fechaLocal.slice(0, 7);
+  const anioActual = Number(mesSeleccionado.slice(0, 4));
+  const mesActual = Number(mesSeleccionado.slice(5, 7));
+  const esRetroactivo = mesSeleccionado < mesCalendario;
+  const periodoConciliado = mesSeleccionado === "2026-11";
+  const puedeCerrar = esRetroactivo && (periodoConciliado || mesSeleccionado >= "2026-12");
+  const [errorCierres, setErrorCierres] = useState(false);
 
   const [
     cierres,
@@ -343,6 +352,7 @@ export default function CierreMensual({
         );
 
     if (error) {
+      setErrorCierres(true);
 
       console.error(
         "Error cargando cierres:",
@@ -357,6 +367,7 @@ export default function CierreMensual({
 
     }
 
+    setErrorCierres(false);
     setCierres(
       (
         data ||
@@ -413,195 +424,45 @@ export default function CierreMensual({
   }
 
   async function cerrarMes() {
+    if (cerrando || cargando || errorCierres || !puedeCerrar || cierreActual) return;
 
-    if (
-      cierreActual
-    ) {
+    const periodo = `${new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(anioActual, mesActual - 1, 1))} ${anioActual}`;
+    if (!window.confirm(tr(
+      `¿Confirmas el cierre definitivo de ${periodo}? Los saldos y estados actuales quedarán registrados. No se podrá modificar ni eliminar el cierre.`,
+      `Confirm the final close for ${periodo}? Current balances and statuses will be recorded. The close cannot be modified or deleted.`
+    ))) return;
 
-      alert(
-        tr("Este mes ya fue cerrado.", "This month has already been closed.")
-      );
-
-      return;
-
-    }
-
-    const confirmar =
-      window.confirm(
-        es ? `¿Confirmas el cierre financiero de ${MESES[mesActual - 1]} ${anioActual}?\n\nUna vez guardado, este cierre conservará la fotografía financiera del mes.` : `Confirm the financial close for ${new Intl.DateTimeFormat(locale, {month:"long"}).format(new Date(anioActual,mesActual-1,1))} ${anioActual}?\n\nOnce saved, this close will preserve the monthly financial snapshot.`
-      );
-
-    if (
-      !confirmar
-    ) {
-
-      return;
-
-    }
-
-    setCerrando(
-      true
-    );
-
-    const {
-      data: usuario,
-    } =
-      await supabase
-        .auth
-        .getUser();
-
-    const usuarioId =
-      usuario
-        ?.user
-        ?.id ||
-      null;
-
-    const {
-      error,
-    } =
-      await supabase
-
-        .from(
-          "cierres_financieros"
-        )
-
-        .insert({
-
-          anio:
-            anioActual,
-
-          mes:
-            mesActual,
-
-          cobrado_mxn:
-            Number(
-              cobradoMXN || 0
-            ),
-
-          cobrado_usd:
-            Number(
-              cobradoUSD || 0
-            ),
-
-          base_clinica_mxn:
-            Number(
-              totalBaseClinicaMXN ||
-                0
-            ),
-
-          base_clinica_usd:
-            Number(
-              totalBaseClinicaUSD ||
-                0
-            ),
-
-          comisiones_mxn:
-            Number(
-              totalComisionesDoctorMXN ||
-                0
-            ),
-
-          comisiones_usd:
-            Number(
-              totalComisionesDoctorUSD ||
-                0
-            ),
-
-          gastos_mxn:
-            Number(
-              totalGastos || 0
-            ),
-
-          gastos_usd:
-            Number(
-              totalGastosUSD || 0
-            ),
-
-          utilidad_neta_mxn:
-            Number(
-              gananciaNeta || 0
-            ),
-
-          utilidad_neta_usd:
-            Number(
-              gananciaNetaUSD || 0
-            ),
-
-          caja_mxn:
-            Number(
-              cajaMXN || 0
-            ),
-
-          caja_usd:
-            Number(
-              cajaUSD || 0
-            ),
-
-          banco_mxn:
-            Number(
-              bancoMXN || 0
-            ),
-
-          cuentas_por_cobrar_mxn:
-            Number(
-              pendiente || 0
-            ),
-
-          tratamientos_total:
-            Number(
-              tratamientosTotal ||
-                0
-            ),
-
-          tratamientos_finalizados:
-            Number(
-              tratamientosFinalizados ||
-                0
-            ),
-
-          cerrado_por:
-            usuarioId,
-
+    setCerrando(true);
+    try {
+      const { data, error } = await supabase.rpc("mintos_cerrar_mes_v1", {
+        p_anio: anioActual,
+        p_mes: mesActual,
+      });
+      if (error) throw error;
+      const cierre = data as CierreFinanciero;
+      if (!cierre || cierre.anio !== anioActual || cierre.mes !== mesActual) {
+        throw new Error("Unexpected close response");
+      }
+      setCierres(prev => [cierre, ...prev.filter(c => c.anio !== cierre.anio || c.mes !== cierre.mes)].sort((a, b) => b.anio - a.anio || b.mes - a.mes));
+      try {
+        await registrarBitacora({
+          accion: "Cerrar mes financiero",
+          modulo: "Finanzas",
+          detalle: `Período: ${MESES[mesActual - 1]} ${anioActual} | Cobrado: ${cierre.cobrado_mxn} MXN / ${cierre.cobrado_usd} USD | Gastos: ${cierre.gastos_mxn} MXN / ${cierre.gastos_usd} USD | Utilidad: ${cierre.utilidad_neta_mxn} MXN / ${cierre.utilidad_neta_usd} USD`,
         });
-
-    if (
-      error
-    ) {
-
-      console.error(
-        "Error cerrando mes:",
-        error
-      );
-
-      alert(
-        tr("No se pudo realizar el cierre mensual.", "The monthly close could not be completed.")
-      );
-
-      setCerrando(
-        false
-      );
-
-      return;
-
+      } catch (errorBitacora) {
+        console.error("Error registrando cierre en bitácora:", errorBitacora);
+        alert(tr("Cierre guardado; no se pudo registrar la bitácora.", "Close saved; audit log could not be recorded."));
+        return;
+      }
+      alert(tr("Cierre mensual guardado correctamente.", "Monthly close saved successfully."));
+    } catch (error) {
+      console.error("Error cerrando mes:", error);
+      alert(tr("No se pudo confirmar el cierre mensual. Revisa el historial antes de reintentar.", "Monthly close could not be confirmed. Check the history before retrying."));
+      await cargarCierres();
+    } finally {
+      setCerrando(false);
     }
-
-    await registrarBitacora({
-      accion: "Cerrar mes financiero",
-      modulo: "Finanzas",
-      detalle:
-        `Período: ${MESES[mesActual - 1]} ${anioActual} | Cobrado: ${Number(cobradoMXN || 0)} MXN / ${Number(cobradoUSD || 0)} USD | Gastos: ${Number(totalGastos || 0)} MXN / ${Number(totalGastosUSD || 0)} USD | Utilidad: ${Number(gananciaNeta || 0)} MXN / ${Number(gananciaNetaUSD || 0)} USD`,
-    });
-
-    await cargarCierres();
-
-    setCerrando(
-      false
-    );
-
-    alert(
-      tr("Cierre mensual guardado correctamente.", "Monthly close saved successfully.")
-    );
-
   }
 
   return (
@@ -696,6 +557,53 @@ export default function CierreMensual({
                 {tr("Cierre financiero", "Financial close")}
               </p>
 
+              <div className="mt-3 w-full max-w-sm rounded-2xl bg-[#087f78] p-4 text-white shadow-sm">
+                <p className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
+                  <CalendarCheck size={16} aria-hidden="true" />
+                  {tr("Período de cierre", "Closing period")}
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)]">
+                  <label className="min-w-0 text-xs font-semibold">
+                    {tr("Mes", "Month")}
+                    <select
+                      className="mt-1 min-h-11 w-full rounded-xl border border-white/40 bg-white px-3 py-2 text-sm font-semibold text-[#164e55] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-60"
+                      value={mesActual}
+                      disabled={cerrando}
+                      onChange={event => onMesSeleccionado(`${anioActual}-${String(event.target.value).padStart(2, "0")}`)}
+                    >
+                      {MESES.map((_, indice) => {
+                        const valor = `${anioActual}-${String(indice + 1).padStart(2, "0")}`;
+                        return (
+                          <option key={indice} value={indice + 1} disabled={valor > mesCalendario}>
+                            {new Intl.DateTimeFormat(locale, { month: "long" }).format(new Date(2026, indice, 1))}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
+                  <label className="min-w-0 text-xs font-semibold">
+                    {tr("Año", "Year")}
+                    <select
+                      className="mt-1 min-h-11 w-full rounded-xl border border-white/40 bg-white px-3 py-2 text-sm font-semibold text-[#164e55] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-60"
+                      value={anioActual}
+                      disabled={cerrando}
+                      onChange={event => {
+                        const anio = Number(event.target.value);
+                        const mes = anio === Number(mesCalendario.slice(0, 4))
+                          ? Math.min(mesActual, Number(mesCalendario.slice(5, 7)))
+                          : mesActual;
+                        onMesSeleccionado(`${anio}-${String(mes).padStart(2, "0")}`);
+                      }}
+                    >
+                      {Array.from({ length: Number(mesCalendario.slice(0, 4)) - 1900 + 1 }, (_, indice) => Number(mesCalendario.slice(0, 4)) - indice).map(anio => (
+                        <option key={anio} value={anio}>{anio}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </div>
+              {esRetroactivo && !cierreActual && <p role="status" className="mt-2 text-sm mint-text-secondary">{tr("Vista preliminar: saldos y estados actuales. Verifica los importes antes del cierre definitivo.", "Preview: current balances and statuses. Verify amounts before the final close.")}</p>}
+              {errorCierres && <p role="alert" className="mt-2 text-sm text-[var(--mint-danger)]">{tr("No se pudieron consultar los cierres.", "Could not load financial closes.")}</p>}
               <h2
                 className="
                   text-2xl
@@ -1457,7 +1365,7 @@ export default function CierreMensual({
               <button
                 type="button"
                 disabled={
-                  cerrando
+                  cerrando || cargando || errorCierres || !puedeCerrar
                 }
                 onClick={
                   cerrarMes

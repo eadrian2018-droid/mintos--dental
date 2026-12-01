@@ -8,6 +8,7 @@ import type {
 type NuevoTratamiento = {
   fecha: string;
   tratamiento: string;
+  catalogo_tratamiento_id: number | null;
   doctor: string;
   estado: string;
   metodo_pago: string;
@@ -69,6 +70,16 @@ export default function ModalTratamientoPaciente({
   setEditandoIndex,
   guardarTratamiento,
  }: Props) {
+  const [busquedaTratamiento, setBusquedaTratamiento] = useState("");
+  const [buscadorAbierto, setBuscadorAbierto] = useState(false);
+  const normalizarBusqueda = (valor: string) => valor.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const tratamientosCoincidentes = catalogoTratamientos.filter((item: any) =>
+    normalizarBusqueda(String(item.nombre ?? "")).includes(normalizarBusqueda(busquedaTratamiento))
+  );
+  useEffect(() => {
+    setBusquedaTratamiento("");
+    setBuscadorAbierto(false);
+  }, [mostrarModalTratamiento, editandoIndex, doctorSeleccionado?.id]);
   const tarifaRequestRef = useRef(0);
   const [especialistaHabilitado, setEspecialistaHabilitado] = useState(false);
   // Los importes históricos de un tratamiento en edición no se recalculan
@@ -100,7 +111,10 @@ export default function ModalTratamientoPaciente({
     setContextoCalculoAutomatico(editandoIndex === null ? "nuevo" : null);
     setHonorariosManuales(false);
   }, [mostrarModalTratamiento, editandoIndex]);
-  const tratamientoId = catalogoTratamientos.find((item: any) => item.nombre === nuevoTratamiento.tratamiento)?.id;
+  const buscarCatalogo = (formulario: NuevoTratamiento) => formulario.catalogo_tratamiento_id != null
+    ? catalogoTratamientos.find((item: any) => Number(item.id) === formulario.catalogo_tratamiento_id)
+    : catalogoTratamientos.find((item: any) => item.nombre === formulario.tratamiento);
+  const tratamientoId = buscarCatalogo(nuevoTratamiento)?.id;
   const especialistaExterno = doctores.find((item: any) => String(item.id) === String(nuevoTratamiento.especialista_id));
   const tarifasEspecialista = especialistasDisponibles.filter((tarifa: any) =>
     String(tarifa.doctor_id) === String(especialistaExterno?.id) &&
@@ -135,7 +149,7 @@ export default function ModalTratamientoPaciente({
     if (solicitud !== tarifaRequestRef.current) return;
     setNuevoTratamiento((prev) => {
       // Nunca aplicar una tarifa de otro especialista o tratamiento.
-      const catalogoActual = catalogoTratamientos.find((item: any) => item.nombre === prev.tratamiento);
+      const catalogoActual = buscarCatalogo(prev);
       if (String(prev.especialista_id) !== String(especialistaExterno.id) ||
           String(catalogoActual?.id) !== String(tratamientoId) ||
           Number(prev.cantidad) !== cantidadActual) return prev;
@@ -286,41 +300,64 @@ export default function ModalTratamientoPaciente({
                       <label className="mb-2 block text-sm font-semibold mint-text-primary">
                         {es ? "Tratamiento" : "Treatment"}
                       </label>
-                      <select
-                        className="mint-input w-full p-3"
-                        value={nuevoTratamiento.tratamiento}
-                        onChange={(e) => {
-                          const tratamiento = catalogoTratamientos.find((item: any) => item.nombre === e.target.value);
-                          if (!tratamiento) return;
-                          const precioMXN = Number(tratamiento.precio_mxn ?? 0);
-                          const precioUSD = Number(tratamiento.precio_usd ?? 0);
-                          const soloUSD = precioUSD > 0 && !(precioMXN > 0);
-                          const monedaPrecio = soloUSD ? "USD" : "MXN";
-                          const precioUnitario = soloUSD ? precioUSD : precioMXN;
-                          setHonorariosManuales(false);
-                          setContextoCalculoAutomatico(contextoActual);
-                          setNuevoTratamiento((prev) => ({
-                            ...prev,
-                            tratamiento: tratamiento.nombre,
-                            total: String(Math.round(Number(prev.cantidad || 1) * precioUnitario * 100) / 100),
-                            precio_unitario: String(precioUnitario),
-                            moneda: monedaPrecio,
-                            moneda_precio: monedaPrecio,
-                            pagado: "0",
-                            especialista: "",
-                            especialista_tratamiento_id: null,
-                          }));
-                        }}
-                        disabled={!doctorSeleccionado}
-                      >
-                        <option value="">{es ? "Seleccionar tratamiento" : "Select treatment"}</option>
-                        {nuevoTratamiento.tratamiento && !catalogoTratamientos.some((item: any) => item.nombre === nuevoTratamiento.tratamiento) && (
-                          <option value={nuevoTratamiento.tratamiento}>{nuevoTratamiento.tratamiento}</option>
+                      <div className="relative" onBlur={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget)) setBuscadorAbierto(false);
+                      }} onKeyDown={(e) => {
+                        if (e.key === "Escape") setBuscadorAbierto(false);
+                      }}>
+                        <input
+                          type="search"
+                          className="mint-input w-full p-3"
+                          aria-label={es ? "Buscar tratamiento" : "Search treatment"}
+                          aria-expanded={buscadorAbierto && Boolean(doctorSeleccionado)}
+                          aria-controls={buscadorAbierto && doctorSeleccionado ? "mintos-tratamientos-resultados" : undefined}
+                          autoComplete="off"
+                          disabled={!doctorSeleccionado}
+                          placeholder={es ? "Buscar tratamiento..." : "Search treatment..."}
+                          value={buscadorAbierto ? busquedaTratamiento : nuevoTratamiento.tratamiento}
+                          onFocus={() => { setBusquedaTratamiento(""); setBuscadorAbierto(true); }}
+                          onChange={(e) => { setBusquedaTratamiento(e.target.value); setBuscadorAbierto(true); }}
+                        />
+                        {buscadorAbierto && doctorSeleccionado && (
+                          <div id="mintos-tratamientos-resultados" role="group" aria-label={es ? "Tratamientos disponibles" : "Available treatments"}
+                            className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-[var(--mint-border)] bg-[var(--mint-surface)] shadow-sm">
+                            {tratamientosCoincidentes.length === 0 && (
+                              <p role="status" className="p-3 text-sm mint-text-muted">{es ? "No se encontraron tratamientos." : "No treatments found."}</p>
+                            )}
+                            {tratamientosCoincidentes.map((item: any) => (
+                              <button key={item.id} type="button"
+                                className="block w-full border-b border-[var(--mint-border)] px-3 py-3 text-left text-sm mint-text-primary hover:bg-[var(--mint-surface-teal)] focus-visible:bg-[var(--mint-surface-teal)] last:border-b-0"
+                                onClick={() => {
+                                  const tratamiento = item;
+                                  if (!tratamiento) return;
+                                  const precioMXN = Number(tratamiento.precio_mxn ?? 0);
+                                  const precioUSD = Number(tratamiento.precio_usd ?? 0);
+                                  const soloUSD = precioUSD > 0 && !(precioMXN > 0);
+                                  const monedaPrecio = soloUSD ? "USD" : "MXN";
+                                  const precioUnitario = soloUSD ? precioUSD : precioMXN;
+                                  setHonorariosManuales(false);
+                                  setContextoCalculoAutomatico(contextoActual);
+                                  setNuevoTratamiento((prev) => ({
+                                    ...prev,
+                                    tratamiento: tratamiento.nombre,
+                                    catalogo_tratamiento_id: Number(tratamiento.id),
+                                    total: String(Math.round(Number(prev.cantidad || 1) * precioUnitario * 100) / 100),
+                                    precio_unitario: String(precioUnitario),
+                                    moneda: monedaPrecio,
+                                    moneda_precio: monedaPrecio,
+                                    pagado: "0",
+                                    especialista: "",
+                                    especialista_tratamiento_id: null,
+                                  }));
+                                  setBusquedaTratamiento("");
+                                  setBuscadorAbierto(false);
+                                }}>
+                                {item.nombre}
+                              </button>
+                            ))}
+                          </div>
                         )}
-                        {catalogoTratamientos.map((item: any) => (
-                          <option key={item.id} value={item.nombre}>{item.nombre}</option>
-                        ))}
-                      </select>
+                      </div>
                     </div>
 
                     {/* CANTIDAD Y PRECIO UNITARIO */}
@@ -334,7 +371,7 @@ export default function ModalTratamientoPaciente({
                         existente.comision_autorizada_at != null ||
                         existente.comision_autorizada_por != null
                       ));
-                      const catalogo = catalogoTratamientos.find((item: any) => item.nombre === nuevoTratamiento.tratamiento);
+                      const catalogo = buscarCatalogo(nuevoTratamiento);
                       const precio = editandoIndex !== null
                         ? Number(nuevoTratamiento.precio_unitario || 0)
                         : Number(nuevoTratamiento.moneda_precio === "USD" ? catalogo?.precio_usd ?? 0 : catalogo?.precio_mxn ?? 0);

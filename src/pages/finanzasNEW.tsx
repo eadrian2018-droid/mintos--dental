@@ -30,7 +30,7 @@ import CierreMensual
 import DoctorDetalle
   from "../components/DoctorDetalle";
 
-import usePeriodo
+import usePeriodo, { obtenerFechaCalendarioMintOS }
   from "../hooks/usePeriodo";
 
 import useIndicadores
@@ -198,6 +198,10 @@ export default function Finanzas() {
     "semana"
   );
 
+  const [mesCierre, setMesCierre] = useState(() =>
+    obtenerFechaCalendarioMintOS(new Date())!.slice(0, 7)
+  );
+
   const {
 
     tratamientos,
@@ -301,8 +305,9 @@ export default function Finanzas() {
 
   } = usePeriodo({
 
-    // El cierre mensual siempre utiliza el mes actual.
-    periodo: seccionActiva === "cierre" ? "mes" : periodo,
+    // El cierre mensual utiliza su propio período.
+    periodo: seccionActiva === "cierre" ? "mes_cierre" : periodo,
+    mesSeleccionado: mesCierre,
 
     tratamientos,
 
@@ -438,6 +443,8 @@ export default function Finanzas() {
     cajaMXN,
 
     cajaUSD,
+
+    bancoMXN,
 
     gastosPorCategoria,
 
@@ -1393,6 +1400,8 @@ export default function Finanzas() {
 
   (liquidacionesListas ? (
   <CierreMensual
+    mesSeleccionado={mesCierre}
+    onMesSeleccionado={setMesCierre}
 
     cobradoMXN={
       cobradoMXN
@@ -1443,7 +1452,7 @@ export default function Finanzas() {
     }
 
     bancoMXN={
-      totalTarjeta
+      bancoMXN
     }
 
     pendiente={

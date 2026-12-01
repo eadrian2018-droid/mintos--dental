@@ -8,6 +8,8 @@ export interface Tratamiento {
 
   tratamiento: string;
 
+  catalogo_tratamiento_id?: number | null;
+
   total: number;
 
   pago: number;

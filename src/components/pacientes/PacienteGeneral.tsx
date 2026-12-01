@@ -382,11 +382,20 @@ export default function PacienteGeneral({
             puedeCrearTratamientos && (
 
               <button
-                onClick={() =>
-                  setMostrarModalTratamiento(
-                    true
-                  )
-                }
+                onClick={() => {
+                  setNuevoTratamiento({
+                    fecha: new Date().toLocaleDateString("en-CA"),
+                    tratamiento: "", catalogo_tratamiento_id: null, doctor: "",
+                    estado: "Pendiente", metodo_pago: "", moneda: "", moneda_precio: "MXN",
+                    laboratorio: "", moneda_laboratorio: "MXN", especialista: "",
+                    especialista_id: "", especialista_tratamiento_id: null, especialista_nombre: "",
+                    moneda_especialista: "MXN", comision_banco: "", total: "",
+                    cantidad: 1, precio_unitario: "", pagado: "", notas: "",
+                  });
+                  setEditandoIndex(null);
+                  setDoctorSeleccionado(null);
+                  setMostrarModalTratamiento(true);
+                }}
                 className="
                   mint-btn
                   mint-btn-primary
@@ -949,6 +958,7 @@ export default function PacienteGeneral({
 
                                       setNuevoTratamiento({
   ...tratamiento,
+  catalogo_tratamiento_id: tratamiento.catalogo_tratamiento_id ?? null,
   especialista_tratamiento_id: tratamiento.especialista_tratamiento_id ?? null,
   especialista_id: tratamiento.especialista_id == null ? "" : String(tratamiento.especialista_id),
   especialista: String(tratamiento.especialista ?? "0"),

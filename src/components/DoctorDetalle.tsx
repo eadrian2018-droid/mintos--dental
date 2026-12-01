@@ -34,6 +34,10 @@ type PagoDoctorDetalle = {
   tipo_cambio?: number | null;
 
   comision_banco?: number;
+  comision_banco_recuperacion?: number | null;
+  laboratorio_recuperado?: number | null;
+  especialista_recuperado?: number | null;
+  base_comision_doctor?: number | null;
 
   comision_doctor_porcentaje?: number | null;
 
@@ -46,6 +50,8 @@ type PagoDoctorDetalle = {
   comision_doctor_pago_moneda?: string | null;
 
   comision_doctor_pago_monto?: number;
+  comision_doctor_moneda_original?: string | null;
+  comision_doctor_monto_original?: number | null;
 
 };
 
@@ -140,44 +146,6 @@ export default function DoctorDetalle({
         }
       );
 
-  const formatoFecha =
-    (
-      fecha: string
-    ) => {
-
-      if (!fecha) {
-
-        return "—";
-
-      }
-
-      const fechaLocal =
-        new Date(
-          `${fecha}T12:00:00`
-        );
-
-      if (
-        Number.isNaN(
-          fechaLocal.getTime()
-        )
-      ) {
-
-        return fecha;
-
-      }
-
-      return fechaLocal
-        .toLocaleDateString(
-          locale,
-          {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-          }
-        );
-
-    };
-
   const formatoFechaHora =
     (
       fecha?: string | null
@@ -265,14 +233,15 @@ export default function DoctorDetalle({
 
   const desglose = (pago: PagoDoctorDetalle, tratamiento: Tratamiento & { tipo_cambio?: number | null }) => {
     if (calcularComisionNeta(pago, tratamiento, Number(doctor.porcentaje || 0)) === null) return null;
-    const tc = pago.moneda === "USD" ? Number(pago.tipo_cambio) : 1;
-    const adicional = pago.es_cargo_adicional === true;
-    const proporcion = adicional ? 0 : Math.min(Number(pago.monto_aplicado_moneda_tratamiento) / Number(tratamiento.total_original), 1);
-    const costo = (monto: number, moneda: string | null | undefined) => monto * (moneda === "USD" ? Number(tratamiento.tipo_cambio) : 1) * proporcion / tc;
-    const laboratorio = adicional ? 0 : costo(Number(tratamiento.laboratorio ?? 0), tratamiento.moneda_laboratorio);
-    const especialista = adicional ? 0 : costo(Number(tratamiento.especialista ?? 0), tratamiento.moneda_especialista);
-    const banco = Number(pago.comision_banco ?? 0) / tc;
-    return { laboratorio, especialista, banco, base: Math.max(0, Number(pago.monto_mxn) / tc - laboratorio - especialista - banco) };
+    if (pago.es_cargo_adicional === true) {
+      const tc = pago.moneda === "USD" ? Number(pago.tipo_cambio) : 1;
+      const banco = Number(pago.comision_banco ?? 0) / tc;
+      return { laboratorio: 0, especialista: 0, banco, base: Math.max(0, Number(pago.monto_mxn) / tc - banco) };
+    }
+    const valores = [pago.laboratorio_recuperado, pago.especialista_recuperado, pago.comision_banco_recuperacion, pago.base_comision_doctor];
+    if (valores.some(v => v == null || !Number.isFinite(Number(v)) || Number(v) < 0)) return null;
+    const [laboratorio, especialista, banco, base] = valores.map(Number);
+    return { laboratorio, especialista, banco, base };
   };
 
    const detalleTratamientos =
@@ -505,9 +474,15 @@ export default function DoctorDetalle({
 
 const montoCobro = Number(pago.monto_original || 0);
 const calculada = calcularComisionNeta(pago, tratamiento, porcentaje);
-const comisionGenerada = pago.comision_doctor_pagada && pago.comision_doctor_pago_moneda === pago.moneda
-  ? Number(pago.comision_doctor_pago_monto || 0)
-  : (calculada ?? 0);
+const montoHistorico = pago.comision_doctor_moneda_original === pago.moneda &&
+  pago.comision_doctor_monto_original != null
+  ? Number(pago.comision_doctor_monto_original)
+  : pago.comision_doctor_pago_moneda === pago.moneda && pago.comision_doctor_pago_monto != null
+    ? Number(pago.comision_doctor_pago_monto)
+    : null;
+const comisionGenerada = pago.comision_doctor_pagada
+  ? (montoHistorico != null && Number.isFinite(montoHistorico) && montoHistorico >= 0 ? montoHistorico : null)
+  : calculada;
 
           const moneda =
             pago.moneda === "USD"
@@ -522,7 +497,7 @@ const comisionGenerada = pago.comision_doctor_pagada && pago.comision_doctor_pag
             pagada
               ? Number(
                   pago.comision_doctor_pago_monto ??
-                  comisionGenerada
+                  (pago.comision_doctor_pago_moneda === pago.moneda ? comisionGenerada : null) ?? 0
                 )
               : 0;
 
@@ -646,6 +621,8 @@ const comisionGenerada = pago.comision_doctor_pagada && pago.comision_doctor_pag
         comision_doctor_pagada: true, comision_doctor_pago_monto: importe,
         comision_doctor_pago_moneda: monedaPago, comision_doctor_metodo_pago: metodo,
         comision_doctor_fecha_pago: fechaPago,
+        comision_doctor_moneda_original: movimiento.moneda,
+        comision_doctor_monto_original: movimiento.calculada,
       }}));
       setSeleccion(null);
       setAviso(t("Comisión liquidada.", "Commission paid."));
@@ -1137,7 +1114,7 @@ const comisionGenerada = pago.comision_doctor_pagada && pago.comision_doctor_pag
               "
             >
 
-              {t("Cobros menos costos proporcionales y banco", "Collections less proportional costs and bank fees")}
+              {t("Cobros menos banco y costos recuperados", "Collections less bank fees and recovered costs")}
 
             </p>
 
@@ -1245,473 +1222,6 @@ const comisionGenerada = pago.comision_doctor_pagada && pago.comision_doctor_pag
       </div>
 
       {/* =========================
-          DESGLOSE DE BASE CLÍNICA
-      ========================== */}
-
-      <div
-        className="
-          mint-card
-          overflow-hidden
-        "
-      >
-
-        <div
-          className="
-            px-6
-            py-5
-            border-b
-            border-[var(--mint-border)]
-            flex
-            flex-col
-            sm:flex-row
-            sm:items-center
-            sm:justify-between
-            gap-3
-          "
-        >
-
-          <div>
-
-            <p
-              className="
-                text-[11px]
-                uppercase
-                tracking-[0.12em]
-                font-bold
-                text-[var(--mint-primary)]
-                mb-1
-              "
-            >
-
-              {t("Movimientos clínicos", "Clinical activity")}
-
-            </p>
-
-            <h3
-              className="
-                text-xl
-                font-bold
-                mint-text-primary
-              "
-            >
-
-              {t("Detalle de tratamientos", "Treatment details")}
-
-            </h3>
-
-          </div>
-
-          <div
-            className="
-              inline-flex
-              items-center
-              px-3
-              py-2
-              rounded-lg
-              bg-[var(--mint-bg-soft)]
-              text-xs
-              font-semibold
-              mint-text-secondary
-            "
-          >
-
-            {
-              tratamientosDoctor.length
-            }
-            {" "}
-            {
-              tratamientosDoctor.length ===
-              1
-
-                ? t("tratamiento", "treatment")
-
-                : t("tratamientos", "treatments")
-            }
-
-          </div>
-
-        </div>
-
-        <div
-          className="
-            overflow-x-auto
-          "
-        >
-
-          <table
-            className="
-              mint-table
-              w-full
-              text-sm
-            "
-          >
-
-            <thead
-              className="
-                mint-table-head
-              "
-            >
-
-              <tr>
-
-                <th
-                  className="
-                    p-4
-                    text-left
-                  "
-                >
-
-                  {t("Fecha tratamiento", "Treatment date")}
-
-                </th>
-
-                <th
-                  className="
-                    p-4
-                    text-left
-                  "
-                >
-
-                  {t("Paciente", "Patient")}
-
-                </th>
-
-                <th
-                  className="
-                    p-4
-                    text-left
-                  "
-                >
-
-                  {t("Tratamiento", "Treatment")}
-
-                </th>
-
-                <th
-                  className="
-                    p-4
-                    text-right
-                  "
-                >
-
-                  {t("Pagado", "Paid")}
-
-                </th>
-
-                <th
-                  className="
-                    p-4
-                    text-right
-                  "
-                >
-
-                  {t("Base clínica", "Clinic base")}
-
-                </th>
-
-                <th
-                  className="
-                    p-4
-                    text-right
-                  "
-                >
-
-                  {t("Comisión", "Commission")}
-
-                </th>
-
-              </tr>
-
-            </thead>
-
-            <tbody>
-
-              {
-
-                detalleTratamientos.length ===
-                0
-
-                  ? (
-
-                    <tr>
-
-                      <td
-                        colSpan={6}
-                        className="
-                          px-6
-                          py-12
-                          text-center
-                          mint-text-muted
-                        "
-                      >
-
-                        {t("No hay tratamientos para este doctor en el período seleccionado.", "No treatments for this doctor in the selected period.")}
-
-                      </td>
-
-                    </tr>
-
-                  )
-
-                  : detalleTratamientos.map(
-                    ({
-                      tratamiento,
-                      paciente,
-                      pagadoMXN,
-                      pagadoUSD,
-                      baseClinicaMXN,
-                      baseClinicaUSD,
-                      comisionMXN,
-                      comisionUSD,
-                    }) => (
-
-                      <tr
-                        key={
-                          tratamiento.id
-                        }
-                        className="
-                          mint-table-row
-                        "
-                      >
-
-                        <td
-                          className="
-                            p-4
-                            whitespace-nowrap
-                            mint-text-secondary
-                          "
-                        >
-
-                          {
-                            formatoFecha(
-                              tratamiento.fecha
-                            )
-                          }
-
-                        </td>
-
-                        <td
-                          className="
-                            p-4
-                          "
-                        >
-
-                          <p
-                            className="
-                              font-semibold
-                              mint-text-primary
-                            "
-                          >
-
-                            {
-                              paciente?.nombre ||
-                              t("Sin paciente", "No patient")
-                            }
-
-                          </p>
-
-                        </td>
-
-                        <td
-                          className="
-                            p-4
-                            mint-text-secondary
-                          "
-                        >
-
-                          {
-                            tratamiento.tratamiento
-                          }
-
-                        </td>
-
-                        <td
-                          className="
-                            p-4
-                            text-right
-                            whitespace-nowrap
-                          "
-                        >
-
-                          <div
-                            className="
-                              flex
-                              flex-col
-                              items-end
-                              gap-1
-                            "
-                          >
-
-                            {mostrarMXN && (
-<span
-                              className="
-                                font-semibold
-                                mint-text-primary
-                              "
-                            >
-                              $
-                              {
-                                formatoMonto(
-                                  pagadoMXN
-                                )
-                              }
-                              {" "}
-                              MXN
-                            </span>
-)}
-
-                            {mostrarUSD && (
-<span
-                              className="
-                                text-xs
-                                mint-text-muted
-                              "
-                            >
-                              $
-                              {
-                                formatoMonto(
-                                  pagadoUSD
-                                )
-                              }
-                              {" "}
-                              USD
-                            </span>
-)}
-
-                          </div>
-
-                        </td>
-
-                        <td
-                          className="
-                            p-4
-                            text-right
-                            whitespace-nowrap
-                          "
-                        >
-
-                          <div
-                            className="
-                              flex
-                              flex-col
-                              items-end
-                              gap-1
-                            "
-                          >
-
-                            {mostrarMXN && (
-<span
-                              className="
-                                font-bold
-                                text-[var(--mint-info)]
-                              "
-                            >
-                              $
-                              {
-                                formatoMonto(
-                                  baseClinicaMXN
-                                )
-                              }
-                              {" "}
-                              MXN
-                            </span>
-)}
-
-                            {mostrarUSD && (
-<span
-                              className="
-                                text-xs
-                                mint-text-muted
-                              "
-                            >
-                              $
-                              {
-                                formatoMonto(
-                                  baseClinicaUSD
-                                )
-                              }
-                              {" "}
-                              USD
-                            </span>
-)}
-
-                          </div>
-
-                        </td>
-
-                        <td
-                          className="
-                            p-4
-                            text-right
-                            whitespace-nowrap
-                          "
-                        >
-
-                          <div
-                            className="
-                              flex
-                              flex-col
-                              items-end
-                              gap-1
-                            "
-                          >
-
-                            {mostrarMXN && (
-<span
-                              className="
-                                font-bold
-                                text-[var(--mint-success)]
-                              "
-                            >
-                              $
-                              {
-                                formatoMonto(
-                                  comisionMXN
-                                )
-                              }
-                              {" "}
-                              MXN
-                            </span>
-)}
-
-                            {mostrarUSD && (
-<span
-                              className="
-                                text-xs
-                                mint-text-muted
-                              "
-                            >
-                              $
-                              {
-                                formatoMonto(
-                                  comisionUSD
-                                )
-                              }
-                              {" "}
-                              USD
-                            </span>
-)}
-
-                          </div>
-
-                        </td>
-
-                      </tr>
-
-                    )
-                  )
-
-              }
-
-            </tbody>
-
-          </table>
-
-        </div>
-
-      </div>
-
-      {/* =========================
           HISTORIAL DE COMISIONES
       ========================== */}
 
@@ -1769,7 +1279,7 @@ const comisionGenerada = pago.comision_doctor_pagada && pago.comision_doctor_pag
                 mt-1
               "
             >
-              {t("Cada cobro real genera su comisión proporcional.", "Each actual payment generates its proportional commission.")}
+              {t("La comisión se genera después de recuperar banco, laboratorio y especialista.", "Commission is earned after recovering bank fees, lab and specialist costs.")}
             </p>
 
           </div>
@@ -2028,7 +1538,7 @@ const comisionGenerada = pago.comision_doctor_pagada && pago.comision_doctor_pag
                             <span className="font-bold text-[var(--mint-accent)]">
                               $
                               {
-                                movimiento.pagada && movimiento.pago.comision_doctor_pago_moneda !== movimiento.moneda
+                                movimiento.comisionGenerada == null
                                   ? "—"
                                   : formatoMonto(movimiento.comisionGenerada)
                               }

@@ -31,7 +31,7 @@ export default function PacienteHistorialMedico({
 }: PacienteHistorialMedicoProps) {
   return (
     <div className="
-      space-y-6
+      space-y-3
       rounded-[22px]
       border
       border-[var(--mint-border-teal)]
@@ -64,26 +64,19 @@ export default function PacienteHistorialMedico({
           habitos.length > 0 ||
           Boolean(historial?.version_formulario);
 
-        const textoRespuesta = (valor: any) => {
-          if (
-            valor === true ||
-            valor === "Sí" ||
-            valor === "Si" ||
-            valor === "sí" ||
-            valor === "si"
-          ) {
-            return es ? "Sí" : "Yes";
-          }
+        const textoRespuesta = (valor: any): string => {
+          const normalizado = typeof valor === "string" ? valor.trim().toLowerCase() : valor;
+          if (normalizado === true || normalizado === "sí" || normalizado === "si" || normalizado === "yes") return es ? "Sí" : "Yes";
+          if (normalizado === false || normalizado === "no") return "No";
+          if (normalizado == null || normalizado === "" || normalizado === "-") return es ? "Sin respuesta" : "Not answered";
+          return String(valor);
+        };
 
-          if (
-            valor === false ||
-            valor === "No" ||
-            valor === "no"
-          ) {
-            return "No";
-          }
-
-          return valor || "-";
+        const claseRespuesta = (valor: any) => {
+          const texto = textoRespuesta(valor);
+          if (texto === (es ? "Sí" : "Yes")) return "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200";
+          if (texto === "No") return "border-red-300 bg-red-50 text-red-800 dark:border-red-700 dark:bg-red-950 dark:text-red-200";
+          return "border-[var(--mint-border)] bg-[var(--mint-surface)] mint-text-secondary";
         };
 
         const fechaNacimiento =
@@ -101,13 +94,13 @@ export default function PacienteHistorialMedico({
               rounded-[22px]
               border border-[var(--mint-border-teal)]
               bg-[var(--mint-surface)]
-              p-6
+              p-4
               shadow-[var(--mint-shadow-card)]
             ">
               <div className="
                 flex flex-col gap-2
                 md:flex-row md:items-start md:justify-between
-                mb-6
+                mb-3
               ">
                 <div>
                   <p className="
@@ -153,7 +146,7 @@ export default function PacienteHistorialMedico({
 
               <div className="
                 grid grid-cols-1 md:grid-cols-2
-                xl:grid-cols-4 gap-3
+                xl:grid-cols-4 gap-2
               ">
                 {[
                   [
@@ -178,7 +171,7 @@ export default function PacienteHistorialMedico({
                     className="
                       rounded-2xl
                       border border-[var(--mint-border)]
-                      bg-[var(--mint-bg-soft)] p-4
+                      bg-[var(--mint-bg-soft)] px-3 py-2
                     "
                   >
                     <p className="
@@ -200,7 +193,7 @@ export default function PacienteHistorialMedico({
               <div className="
                 mt-4 rounded-2xl
                 border border-[var(--mint-border)]
-                bg-[var(--mint-bg-soft)] p-4
+                bg-[var(--mint-bg-soft)] px-3 py-2
               ">
                 <p className="
                   text-xs font-semibold mint-text-muted
@@ -223,10 +216,10 @@ export default function PacienteHistorialMedico({
                   rounded-[22px]
                   border border-[var(--mint-border-teal)]
                   bg-[var(--mint-surface)]
-                  p-6
+                  p-4
                   shadow-[var(--mint-shadow-card)]
                 ">
-                  <div className="mb-5">
+                  <div className="mb-3">
                     <h3 className="
                       text-xl font-bold mint-text-primary
                     ">
@@ -243,7 +236,7 @@ export default function PacienteHistorialMedico({
                   </div>
 
                   <div className="
-                    grid grid-cols-1 lg:grid-cols-2 gap-3
+                    grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-2
                   ">
                     {antecedentes.map(
                       (item: any, index: number) => (
@@ -252,11 +245,11 @@ export default function PacienteHistorialMedico({
                           className="
                             rounded-2xl
                             border border-[var(--mint-border)]
-                            bg-[var(--mint-bg-soft)] p-4
+                            bg-[var(--mint-bg-soft)] px-3 py-2
                           "
                         >
                           <div className="
-                            flex items-start justify-between gap-4
+                            flex flex-wrap items-center gap-x-2 gap-y-1
                           ">
                             <p className="
                               text-sm font-semibold mint-text-primary
@@ -267,16 +260,7 @@ export default function PacienteHistorialMedico({
                               )}
                             </p>
 
-                            <span className={`
-                              shrink-0 rounded-full border
-                              px-2.5 py-1 text-xs font-bold
-                              ${
-                                textoRespuesta(item?.respuesta) ===
-                                (es ? "Sí" : "Yes")
-                                  ? "border-[var(--mint-border-teal)] bg-[var(--mint-surface-teal)] mint-text-brand"
-                                  : "border-[var(--mint-border)] bg-[var(--mint-surface)] mint-text-secondary"
-                              }
-                            `}>
+                            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-bold ${claseRespuesta(item?.respuesta)}`}>
                               {textoRespuesta(item?.respuesta)}
                             </span>
                           </div>
@@ -312,10 +296,10 @@ export default function PacienteHistorialMedico({
                   rounded-[22px]
                   border border-[var(--mint-border-teal)]
                   bg-[var(--mint-surface)]
-                  p-6
+                  p-4
                   shadow-[var(--mint-shadow-card)]
                 ">
-                  <div className="mb-5">
+                  <div className="mb-3">
                     <h3 className="
                       text-xl font-bold mint-text-primary
                     ">
@@ -334,7 +318,7 @@ export default function PacienteHistorialMedico({
                   </div>
 
                   <div className="
-                    grid grid-cols-1 lg:grid-cols-2 gap-3
+                    grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-2
                   ">
                     {habitos.map(
                       (item: any, index: number) => (
@@ -343,11 +327,11 @@ export default function PacienteHistorialMedico({
                           className="
                             rounded-2xl
                             border border-[var(--mint-border)]
-                            bg-[var(--mint-bg-soft)] p-4
+                            bg-[var(--mint-bg-soft)] px-3 py-2
                           "
                         >
                           <div className="
-                            flex items-start justify-between gap-4
+                            flex flex-wrap items-center gap-x-2 gap-y-1
                           ">
                             <p className="
                               text-sm font-semibold mint-text-primary
@@ -358,13 +342,7 @@ export default function PacienteHistorialMedico({
                               )}
                             </p>
 
-                            <span className="
-                              shrink-0 rounded-full border
-                              border-[var(--mint-border)]
-                              bg-[var(--mint-surface)]
-                              px-2.5 py-1 text-xs font-bold
-                              mint-text-secondary
-                            ">
+                            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-bold ${claseRespuesta(item?.respuesta)}`}>
                               {textoRespuesta(item?.respuesta)}
                             </span>
                           </div>
@@ -387,7 +365,7 @@ export default function PacienteHistorialMedico({
                   rounded-[22px]
                   border border-[var(--mint-border-teal)]
                   bg-[var(--mint-surface)]
-                  p-6
+                  p-4
                   shadow-[var(--mint-shadow-card)]
                 ">
                   <h3 className="
@@ -414,11 +392,11 @@ export default function PacienteHistorialMedico({
                 rounded-[22px]
                 border border-[var(--mint-border-teal)]
                 bg-[var(--mint-surface)]
-                p-6
+                p-4
                 shadow-[var(--mint-shadow-card)]
               ">
                 <h3 className="
-                  text-xl font-bold mint-text-primary mb-5
+                  text-xl font-bold mint-text-primary mb-3
                 ">
                   {es
                     ? "Historial médico anterior"
@@ -426,7 +404,7 @@ export default function PacienteHistorialMedico({
                 </h3>
 
                 <div className="
-                  grid grid-cols-1 md:grid-cols-2 gap-3
+                  grid grid-cols-1 md:grid-cols-2 gap-2
                 ">
                   {[
                     [
@@ -447,7 +425,7 @@ export default function PacienteHistorialMedico({
                       className="
                         rounded-2xl
                         border border-[var(--mint-border)]
-                        bg-[var(--mint-bg-soft)] p-4
+                        bg-[var(--mint-bg-soft)] px-3 py-2
                       "
                     >
                       <p className="
@@ -654,20 +632,20 @@ export default function PacienteHistorialMedico({
                       },
                       {
                         clave: "medicamentos",
-                        etiqueta: "Medicamentos",
+                        etiqueta: es ? "Medicamentos" : "Medications",
                       },
                       {
                         clave: "fuma",
-                        etiqueta: "Fuma",
+                        etiqueta: es ? "Fuma" : "Smokes",
                       },
                       {
                         clave: "alcohol",
                         etiqueta:
-                          "Consume alcohol",
+                          es ? "Consume alcohol" : "Consumes alcohol",
                       },
                       {
                         clave: "embarazo",
-                        etiqueta: "Embarazo",
+                        etiqueta: es ? "Embarazo" : "Pregnancy",
                       },
                     ];
 
@@ -716,7 +694,7 @@ export default function PacienteHistorialMedico({
                               font-bold
                               mint-text-primary
                             ">
-                              Versión anterior
+                              {es ? "Versión anterior" : "Previous version"}
                             </p>
 
                             <p className="
@@ -726,14 +704,14 @@ export default function PacienteHistorialMedico({
                             ">
                               {
                                 cambio.usuario_nombre ||
-                                "Usuario de MintOS"
+                                (es ? "Usuario de MintOS" : "MintOS user")
                               }
                               {" · "}
                               {
                                 new Date(
                                   cambio.created_at
                                 ).toLocaleString(
-                                  "es-MX",
+                                  es ? "es-MX" : "en-US",
                                   {
                                     dateStyle:
                                       "medium",
@@ -792,7 +770,7 @@ export default function PacienteHistorialMedico({
                                         mint-text-brand
                                       "
                                     >
-                                      {etiqueta} modificado
+                                      {etiqueta} {es ? "modificado" : "changed"}
                                     </span>
 
                                   )
@@ -829,7 +807,7 @@ export default function PacienteHistorialMedico({
                                 ),
                               ],
                               [
-                                "Medicamentos",
+                                es ? "Medicamentos" : "Medications",
                                 valorHistorial(
                                   cambio,
                                   "medicamentos"

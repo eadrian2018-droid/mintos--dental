@@ -7,6 +7,7 @@ type Props = {
   periodo: string;
   tratamientos: Tratamiento[];
   gastos: Gasto[];
+  mesSeleccionado?: string;
 };
 
 const ZONA_HORARIA_MINTOS = "America/Hermosillo";
@@ -94,6 +95,7 @@ export default function usePeriodo({
   periodo,
   tratamientos,
   gastos,
+  mesSeleccionado,
 }: Props) {
 
   const fechaActualMintOS =
@@ -226,6 +228,28 @@ export default function usePeriodo({
       );
 
       break;
+
+    case "mes_cierre": {
+
+      if (
+        !mesSeleccionado ||
+        !/^\d{4}-(0[1-9]|1[0-2])$/.test(mesSeleccionado) ||
+        mesSeleccionado > fechaActualMintOS.slice(0, 7)
+      ) {
+        throw new Error("Período de cierre inválido");
+      }
+
+      const [anio, mes] =
+        mesSeleccionado.split("-").map(Number);
+
+      fechaInicio = `${mesSeleccionado}-01`;
+
+      fechaFin = fechaCalendarioLocal(
+        new Date(anio, mes, 0)
+      );
+
+      break;
+    }
 
     case "anio":
 

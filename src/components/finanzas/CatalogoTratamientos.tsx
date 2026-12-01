@@ -278,13 +278,30 @@ export default function CatalogoTratamientos({
 
     }
 
+    const actual = catalogoTratamientos.find(
+      (item) => item.id === tratamientoEditandoId
+    );
+    const normalizarNombre = (valor: string) => valor.trim().toLocaleLowerCase();
+    const nombreDuplicado = (!actual || normalizarNombre(actual.nombre) !== normalizarNombre(nombre)) &&
+      catalogoTratamientos.some((item) => item.id !== tratamientoEditandoId &&
+        normalizarNombre(item.nombre) === normalizarNombre(nombre));
+    if (nombreDuplicado) {
+      window.alert(es ? "Ya existe un tratamiento con ese nombre." : "A treatment with that name already exists.");
+      return;
+    }
+
     const datosTratamiento = {
 
       nombre:
         nombre.trim(),
 
       nombre_en:
-        nombreEn.trim() || null,
+        actual && actual.nombre_en == null &&
+        nombreEn.trim() === (catalogoMaestroTratamientos.find(
+          (maestro) => maestro.id === actual.tratamiento_maestro_id
+        )?.nombre_en ?? "").trim()
+          ? null
+          : nombreEn.trim() || null,
 
       tratamiento_maestro_id:
         tratamientoMaestroId
@@ -398,7 +415,9 @@ export default function CatalogoTratamientos({
     );
 
     setNombreEn(
-      tratamiento.nombre_en ?? ""
+      tratamiento.nombre_en ?? catalogoMaestroTratamientos.find(
+        (maestro) => maestro.id === tratamiento.tratamiento_maestro_id
+      )?.nombre_en ?? ""
     );
 
     setCategoria(
@@ -1005,7 +1024,7 @@ export default function CatalogoTratamientos({
 
                   <select
                     value={tratamientoMaestroId}
-                    disabled={esPersonalizado}
+                    disabled={esPersonalizado || tratamientoEditandoId !== null}
                     onChange={(e) => {
                       const valor = e.target.value;
                       setTratamientoMaestroId(valor);
@@ -1042,6 +1061,7 @@ export default function CatalogoTratamientos({
                     <input
                       type="checkbox"
                       checked={esPersonalizado}
+                      disabled={tratamientoEditandoId !== null}
                       onChange={(e) => {
                         const personalizado = e.target.checked;
                         setEsPersonalizado(personalizado);
@@ -1056,7 +1076,7 @@ export default function CatalogoTratamientos({
                   </label>
 
                   {
-                    esPersonalizado
+                    (esPersonalizado || tratamientoEditandoId !== null)
 
                       ? (
 

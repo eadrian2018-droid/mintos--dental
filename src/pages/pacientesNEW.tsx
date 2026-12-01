@@ -79,6 +79,7 @@ export default function Pacientes() {
     useSearchParams();
 
   const es = language === "es";
+  const listadoSolicitado = searchParams.get("vista") === "lista";
 
   // Persistir solo la navegación, vinculada a la sesión autenticada.
   const claveExpediente = "mintos.expediente.activo.v1";
@@ -96,6 +97,7 @@ export default function Pacientes() {
     } catch { /* Sin sesión identificable, no persistir. */ }
   }
   const restauracionEnCursoRef = useRef<string | null>(null);
+  const aperturaPacienteRef = useRef(0);
   const [directorioCargado, setDirectorioCargado] = useState(false);
 
   function leerExpedienteGuardado(): { pacienteId: number; tab: string | null } | null {
@@ -133,7 +135,39 @@ export default function Pacientes() {
     id: string,
     preguntaGuardada: string
   ) {
-    if (es) return preguntaGuardada;
+    const preguntasEs: Record<string, string> = {
+      tratamiento_medico: "¿Actualmente recibe tratamiento médico o toma algún medicamento?",
+      alergias: "¿Es alérgico a la penicilina, antibióticos, anestésicos u otros medicamentos?",
+      presion_arterial: "¿Tiene presión arterial alta o baja?",
+      enfermedad_cardiaca: "¿Tiene alguna enfermedad cardíaca?",
+      diabetes: "¿Tiene diabetes?",
+      embarazo: "¿Está embarazada o cree que podría estarlo?",
+      fiebre_reumatica: "¿Ha tenido fiebre reumática?",
+      enfermedad_cirugia: "¿Ha tenido alguna enfermedad grave, hospitalización o cirugía mayor?",
+      sangrado: "¿Tiene algún trastorno sanguíneo, anemia o problema de coagulación?",
+      retroviral_bifosfonato: "¿Toma o ha tomado medicamentos antirretrovirales o bifosfonatos?",
+      transfusion: "¿Ha recibido alguna transfusión de sangre?",
+      estomago_higado_rinon: "¿Tiene problemas de estómago, hígado o riñones?",
+      tiroides: "¿Tiene problemas de tiroides?",
+      mareos_asma: "¿Presenta mareos frecuentes, desmayos o asma?",
+      epilepsia: "¿Tiene epilepsia, crisis epilépticas o convulsiones?",
+      hepatitis_tuberculosis: "¿Ha tenido hepatitis o tuberculosis?",
+      tabaco: "¿Fuma o mastica tabaco?",
+      drogas: "¿Consume drogas recreativas?",
+      alcohol: "¿Consume bebidas alcohólicas frecuentemente?",
+      tratamiento_psiquiatrico: "¿Recibe o ha recibido tratamiento psiquiátrico?",
+      perdida_peso: "¿Ha experimentado pérdida de peso inexplicable?",
+      osteoporosis_cancer: "¿Tiene o ha tenido osteoporosis o cáncer?",
+      otra_condicion: "¿Tiene alguna otra condición médica que debamos conocer?",
+      morder_unas_objetos: "¿Se muerde las uñas u otros objetos?",
+      apretamiento: "¿Aprieta o rechina los dientes?",
+      respiracion_bucal: "¿Suele respirar por la boca?",
+      aftas_herpes: "¿Presenta aftas o herpes labial frecuentemente?",
+      ruidos_atm: "¿Presenta chasquidos, dolor o molestias al abrir o cerrar la boca?",
+      cardiaca_presion: "¿Tiene enfermedad cardíaca o problemas de presión arterial?",
+      hepatitis_tuberculosis_its: "¿Ha tenido hepatitis, tuberculosis o alguna infección de transmisión sexual?",
+      tabaco_drogas: "¿Fuma, mastica tabaco o consume drogas recreativas?",
+    };
 
     const preguntasEn: Record<string, string> = {
       tratamiento_medico: "Are you currently under medical treatment or taking any medications?",
@@ -169,7 +203,7 @@ export default function Pacientes() {
       tabaco_drogas: "Do you smoke, chew tobacco, or use recreational drugs?",
     };
 
-    return preguntasEn[id] || preguntaGuardada || "Medical question";
+    return (es ? preguntasEs[id] : preguntasEn[id]) || preguntaGuardada || (es ? "Pregunta médica" : "Medical question");
   }
 
   const puedeRegistrarCobros =
@@ -362,6 +396,8 @@ const [nuevoTratamiento,
     ),
 
   tratamiento: "",
+
+  catalogo_tratamiento_id: null as number | null,
 
   doctor: "",
 
@@ -2494,7 +2530,8 @@ async function guardarTratamiento() {
   }
 
 const tratamientoCatalogoSeleccionado = catalogoTratamientos.find(
-  (tratamiento: any) => tratamiento.nombre === nuevoTratamiento.tratamiento
+  (tratamiento: any) => nuevoTratamiento.catalogo_tratamiento_id != null &&
+    Number(tratamiento.id) === nuevoTratamiento.catalogo_tratamiento_id
 );
 
 const monedaPrecioTratamiento =
@@ -2528,6 +2565,7 @@ if (
   tieneActividadFinanciera &&
   (
     nuevoTratamiento.tratamiento !== tratamientoExistenteEdicion?.tratamiento ||
+    (nuevoTratamiento.catalogo_tratamiento_id ?? null) !== (tratamientoExistenteEdicion?.catalogo_tratamiento_id ?? null) ||
     monedaPrecioTratamiento !== (tratamientoExistenteEdicion?.moneda_precio || "MXN")
   )
 ) {
@@ -2753,6 +2791,8 @@ const nuevo = {
           tratamiento:
             nuevo.tratamiento,
 
+          catalogo_tratamiento_id: nuevo.catalogo_tratamiento_id ?? null,
+
           doctor:
             nuevo.doctor,
 
@@ -2850,6 +2890,8 @@ notas:
 
         tratamiento:
           nuevo.tratamiento,
+
+        catalogo_tratamiento_id: nuevo.catalogo_tratamiento_id ?? null,
 
         doctor:
           nuevo.doctor,
@@ -2970,6 +3012,8 @@ notas:
 
     tratamiento:
       data.tratamiento,
+
+    catalogo_tratamiento_id: data.catalogo_tratamiento_id ?? null,
 
     doctor:
       data.doctor,
@@ -3129,6 +3173,8 @@ setNuevoTratamiento({
     ),
 
   tratamiento: "",
+
+  catalogo_tratamiento_id: null as number | null,
 
   doctor: "",
 
@@ -3488,8 +3534,10 @@ async function cargarHistorialMedico(
 }
 
   async function abrirPaciente(
-  paciente: Paciente
+  paciente: Paciente,
+  tabInicial = "general"
 ) {
+    const apertura = ++aperturaPacienteRef.current;
 
     await registrarBitacora({
       accion: "Abrir expediente clínico",
@@ -3498,9 +3546,12 @@ async function cargarHistorialMedico(
         `Paciente ID: ${paciente.id} | Paciente: ${paciente.nombre}`,
     });
 
+    if (apertura !== aperturaPacienteRef.current) return;
+    setTabActiva(tabInicial);
     setPacienteAbierto(
       paciente
     );
+    if (listadoSolicitado) setSearchParams({}, { replace: true });
 
    cargarCitas(
   paciente.id
@@ -3574,6 +3625,8 @@ setMostrarFormularioPresupuestoPaciente(false);
 
   tratamiento:
     t.tratamiento,
+
+  catalogo_tratamiento_id: t.catalogo_tratamiento_id ?? null,
 
     doctor:
   t.doctor,
@@ -3668,6 +3721,19 @@ comision_banco:
   }
 
   useEffect(() => {
+    if (listadoSolicitado) {
+      aperturaPacienteRef.current++;
+      restauracionEnCursoRef.current = null;
+      try { sessionStorage.removeItem(claveExpediente); } catch { /* Sin almacenamiento. */ }
+      setPacienteAbierto(null);
+      setTabActiva("general");
+      setBusqueda("");
+      setBusquedaTelefono("");
+    }
+  }, [searchParams, listadoSolicitado]);
+
+  useEffect(() => {
+    if (listadoSolicitado) return;
     if (loading || pacientes.length === 0) return;
 
     const pacienteParametro = searchParams.get("paciente");
@@ -3686,15 +3752,16 @@ comision_banco:
     if (!Number.isSafeInteger(pacienteId) || pacienteId <= 0) return;
     const paciente = pacientes.find((item) => item.id === pacienteId);
     if (!paciente) return;
-    if (tabParametro && tabsExpediente.includes(tabParametro)) {
-      setTabActiva(tabParametro);
+    const tabValida = tabParametro && tabsExpediente.includes(tabParametro) ? tabParametro : null;
+    if (pacienteAbierto?.id === paciente.id) {
+      if (tabValida) setTabActiva(tabValida);
+      return;
     }
-    if (pacienteAbierto?.id === paciente.id) return;
 
     const solicitud = `${alcanceExpediente ?? "url"}:${paciente.id}`;
     if (restauracionEnCursoRef.current === solicitud) return;
     restauracionEnCursoRef.current = solicitud;
-    void abrirPaciente(paciente).finally(() => {
+    void abrirPaciente(paciente, tabValida ?? "general").finally(() => {
       if (restauracionEnCursoRef.current === solicitud) {
         restauracionEnCursoRef.current = null;
       }
@@ -3702,7 +3769,7 @@ comision_banco:
   }, [pacientes, searchParams, loading, alcanceExpediente]);
 
   useEffect(() => {
-    if (!alcanceExpediente || !pacienteAbierto) return;
+    if (listadoSolicitado || !alcanceExpediente || !pacienteAbierto) return;
     try {
       sessionStorage.setItem(claveExpediente, JSON.stringify({
         alcance: alcanceExpediente,
@@ -3710,7 +3777,7 @@ comision_banco:
         tab: tabActiva,
       }));
     } catch { /* El expediente sigue funcionando sin almacenamiento. */ }
-  }, [alcanceExpediente, pacienteAbierto, tabActiva]);
+  }, [alcanceExpediente, pacienteAbierto, tabActiva, listadoSolicitado]);
 
   async function actualizarEstadoTratamiento(
   tratamientoId: number,
@@ -3878,7 +3945,7 @@ const pacientesFiltrados =
 
   const pacienteSolicitado = searchParams.get("paciente");
   const expedienteGuardado = pacienteSolicitado ? null : leerExpedienteGuardado();
-  const abriendoExpediente = !pacienteAbierto && (
+  const abriendoExpediente = !listadoSolicitado && !pacienteAbierto && (
     Boolean(pacienteSolicitado) ||
     (expedienteGuardado !== null && (
       !directorioCargado ||
@@ -3941,8 +4008,10 @@ if (abriendoExpediente) {
       <button
         type="button"
         onClick={() => {
+          aperturaPacienteRef.current++;
           try { sessionStorage.removeItem(claveExpediente); } catch { /* Sin almacenamiento. */ }
           setPacienteAbierto(null);
+          setTabActiva("general");
           setBusqueda("");
           setBusquedaTelefono("");
           setSearchParams({});
@@ -4553,7 +4622,7 @@ if (abriendoExpediente) {
               filtroRapido={filtroRapido}
               setFiltroRapido={setFiltroRapido}
               setMostrarModalNuevoPaciente={setMostrarModalNuevoPaciente}
-              abrirPaciente={abrirPaciente}
+              abrirPaciente={(paciente) => abrirPaciente(paciente, "general")}
             />
 
           )

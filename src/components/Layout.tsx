@@ -708,7 +708,7 @@ export default function Layout() {
                     >
 
                       <Link
-                        to="/pacientes"
+                        to="/pacientes?vista=lista"
                         className={
                           submenuClasses(
                             "/pacientes"

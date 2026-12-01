@@ -1,8 +1,3 @@
-/** Proyección de la fórmula instalada en mintos_liquidar_comision_doctor.
- * No autoriza pagos: la RPC valida permisos y datos en la base de datos.
- * null indica datos insuficientes; nunca sustituir por una comisión bruta.
- */
-
 export type PagoComisionNeta = {
   moneda?: string | null;
   monto_mxn?: number | null;
@@ -13,6 +8,14 @@ export type PagoComisionNeta = {
   comision_doctor_porcentaje?: number | null;
   es_cargo_adicional?: boolean | null;
   cargo_adicional_id?: number | null;
+
+  // FIN04: recuperación acumulada desde Supabase.
+  comision_banco_recuperacion?: number | null;
+  laboratorio_recuperado?: number | null;
+  especialista_recuperado?: number | null;
+  laboratorio_pendiente?: number | null;
+  especialista_pendiente?: number | null;
+  base_comision_doctor?: number | null;
 };
 
 export type TratamientoComisionNeta = {
@@ -30,20 +33,21 @@ const n = (v: unknown) => Number(v);
 const redondear = (v: number) =>
   Math.round((v + Number.EPSILON) * 100) / 100;
 
+/**
+ * Proyección de la comisión calculada en Supabase.
+ * No autoriza liquidaciones.
+ * null indica datos insuficientes o inválidos.
+ */
 export function calcularComisionNeta(
   pago: PagoComisionNeta,
-  tratamiento: TratamientoComisionNeta,
+  _tratamiento: TratamientoComisionNeta,
   porcentajeDoctor: number
 ): number | null {
-
   const moneda = pago.moneda;
-  const monedaPrecio = tratamiento.moneda_precio;
 
   const tcPago =
     moneda === "USD" ? n(pago.tipo_cambio) : 1;
 
-  const tcTratamiento = n(tratamiento.tipo_cambio);
-  const precio = n(tratamiento.total_original);
   const cobroMxn = n(pago.monto_mxn);
 
   const porcentaje =
@@ -68,23 +72,16 @@ export function calcularComisionNeta(
     return null;
   }
 
-  // CARGOS ADICIONALES:
-  // No volver a descontar laboratorio ni especialista.
-  // Se conserva el porcentaje histórico del doctor.
-
+  // Mantener el cálculo existente para cargos adicionales.
   if (pago.es_cargo_adicional === true) {
-
     if (pago.comision_doctor_porcentaje == null) {
       return null;
     }
 
-    const netoMxn = Math.max(
-      0,
-      cobroMxn - banco
-    );
+    const netoMxn = Math.max(0, cobroMxn - banco);
 
     const comisionMxn = redondear(
-      netoMxn * porcentaje / 100
+      (netoMxn * porcentaje) / 100
     );
 
     return moneda === "USD"
@@ -92,90 +89,24 @@ export function calcularComisionNeta(
       : comisionMxn;
   }
 
-  // TRATAMIENTOS ORIGINALES
+  // Supabase es la fuente del cálculo acumulativo.
+  if (pago.base_comision_doctor == null) {
+    return null;
+  }
+
+  const baseComision = n(pago.base_comision_doctor);
 
   if (
-    !["MXN", "USD"].includes(monedaPrecio ?? "") ||
-    !Number.isFinite(precio) ||
-    precio <= 0
+    !Number.isFinite(baseComision) ||
+    baseComision < 0
   ) {
     return null;
   }
 
-  const costoLabMoneda =
-    tratamiento.moneda_laboratorio;
-
-  const costoEspMoneda =
-    tratamiento.moneda_especialista;
-
-  if (
-    !["MXN", "USD"].includes(costoLabMoneda ?? "") ||
-    !["MXN", "USD"].includes(costoEspMoneda ?? "")
-  ) {
-    return null;
-  }
-
-  const requiereTc =
-    monedaPrecio === "USD" ||
-    costoLabMoneda === "USD" ||
-    costoEspMoneda === "USD";
-
-  if (
-    requiereTc &&
-    (
-      !Number.isFinite(tcTratamiento) ||
-      tcTratamiento <= 0
-    )
-  ) {
-    return null;
-  }
-
-  const lab = n(tratamiento.laboratorio ?? 0);
-  const esp = n(tratamiento.especialista ?? 0);
-
-  if (
-    ![lab, esp, banco].every(
-      v => Number.isFinite(v) && v >= 0
-    )
-  ) {
-    return null;
-  }
-
-  // FIN04: proporcionalidad contractual.
-  // Utilizar exclusivamente el importe aplicado al tratamiento,
-  // independientemente de la moneda y del tipo de cambio del cobro.
-
-  const montoAplicado =
-    n(pago.monto_aplicado_moneda_tratamiento);
-
-  if (
-    pago.monto_aplicado_moneda_tratamiento == null ||
-    !Number.isFinite(montoAplicado) ||
-    montoAplicado <= 0
-  ) {
-    return null;
-  }
-
-  const proporcion = Math.min(
-    montoAplicado / precio,
-    1
-  );
-
-  const costosMxn =
-    lab *
-      (costoLabMoneda === "USD" ? tcTratamiento : 1) +
-    esp *
-      (costoEspMoneda === "USD" ? tcTratamiento : 1);
-
-  const netoMxn = Math.max(
-    0,
-    cobroMxn -
-      costosMxn * proporcion -
-      banco
-  );
+  const netoMxn = baseComision * tcPago;
 
   const comisionMxn = redondear(
-    netoMxn * porcentaje / 100
+    (netoMxn * porcentaje) / 100
   );
 
   return moneda === "USD"

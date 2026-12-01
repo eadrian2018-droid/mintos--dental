@@ -39,6 +39,10 @@ type PagoIndicador = {
   tipo_cambio?: number | null;
 
   comision_banco?: number;
+  comision_banco_recuperacion?: number | null;
+  laboratorio_recuperado?: number | null;
+  especialista_recuperado?: number | null;
+  base_comision_doctor?: number | null;
 
   neto_recibido?: number;
 
@@ -723,10 +727,27 @@ export default function useIndicadores({
     -
     pagosComisionesDoctorEfectivoUSD;
 
+  // Las transferencias recibidas en USD se depositan en MXN.
+  const transferenciasUSDRecibidasMXN = pagosFiltrados
+    .filter(pago => pago.metodo_pago === "Transferencia" && pago.moneda === "USD")
+    .reduce((total, pago) => total + Number(pago.neto_recibido ?? pago.monto_mxn ?? 0), 0);
+
+  const gastosBancariosMXN = gastosFiltrados
+    .filter(gasto =>
+      (!gasto.moneda || gasto.moneda === "MXN") &&
+      (gasto.metodo_pago === "Tarjeta" || gasto.metodo_pago === "Transferencia")
+    )
+    .reduce((total, gasto) => total + Number(gasto.monto || 0), 0);
+
+  // Movimiento neto del período, sin saldo inicial de la cuenta.
   const bancoMXN =
     totalTarjeta
     +
     totalTransferenciaMXN
+    +
+    transferenciasUSDRecibidasMXN
+    -
+    gastosBancariosMXN
     -
     pagosEspecialistasTransferenciaMXN
     -
@@ -803,11 +824,9 @@ export default function useIndicadores({
   | Para no perder los costos cuando el tratamiento fue creado en otra fecha,
   | localizamos el tratamiento en el historial completo.
   |
-  | Cuando un tratamiento recibe pagos parciales, laboratorio y especialista
-  | se reconocen proporcionalmente al porcentaje cobrado del tratamiento.
-  | Esto evita descontar el costo completo varias veces en períodos distintos.
-  |
-  | MXN y USD permanecen separados. No convertimos costos entre monedas.
+  | Los costos recuperados se reconocen por cobro según Supabase.
+  | Se expresan en la moneda original del cobro, no del costo.
+  | Los movimientos de caja y banco conservan su lógica independiente.
   |
   */
 
@@ -823,200 +842,32 @@ export default function useIndicadores({
 
   }
 
-  function proporcionCobroTratamiento(
-    pago: PagoIndicador,
-    tratamiento: Tratamiento
-  ) {
-
-    if (pago.es_cargo_adicional === true) return 0;
-
-    const totalTratamiento =
-      Number(
-        tratamiento.total || 0
-      );
-
-    if (
-      totalTratamiento <= 0
-    ) {
-
-      return 0;
-
-    }
-
-    const monedaTratamiento =
-      tratamiento.moneda_precio === "USD"
-        ? "USD"
-        : "MXN";
-
-    const montoConfirmado =
-      pago.monto_aplicado_moneda_tratamiento;
-
-    // Preferir el importe aplicado que persistió el servidor.
-    // En pagos históricos sin ese dato, usar solo conversiones
-    // inequívocas; nunca interpretar MXN como USD.
-    let montoAplicado = 0;
-
-    if (
-      montoConfirmado !== null &&
-      montoConfirmado !== undefined &&
-      Number.isFinite(Number(montoConfirmado))
-    ) {
-      montoAplicado = Number(montoConfirmado);
-    } else if (pago.moneda === monedaTratamiento) {
-      montoAplicado = Number(pago.monto_original || 0);
-    } else if (monedaTratamiento === "MXN") {
-      montoAplicado = Number(pago.monto_mxn || 0);
-    }
-
-    if (!Number.isFinite(montoAplicado) || montoAplicado <= 0) {
-      return 0;
-    }
-
-    // Si falta el total original USD, no usar el total MXN como divisor.
-    const totalEnMonedaTratamiento =
-      monedaTratamiento === "USD"
-        ? Number(tratamiento.total_original ?? 0)
-        : totalTratamiento;
-
-    if (!Number.isFinite(totalEnMonedaTratamiento) || totalEnMonedaTratamiento <= 0) {
-      return 0;
-    }
-
-    return Math.min(montoAplicado / totalEnMonedaTratamiento, 1);
-  }
-
-  const costosClinicosPeriodo =
-    pagosFiltrados.reduce(
-      (
-        acumulado,
-        pago
-      ) => {
-
-        const tratamiento =
-          buscarTratamientoPago(
-            pago
-          );
-
-        if (
-          !tratamiento
-        ) {
-
-          return acumulado;
-
-        }
-
-        const proporcion =
-          proporcionCobroTratamiento(
-            pago,
-            tratamiento
-          );
-
-        if (
-          proporcion <= 0
-        ) {
-
-          return acumulado;
-
-        }
-
-        const laboratorio =
-          Number(
-            tratamiento.laboratorio || 0
-          ) *
-          proporcion;
-
-        const especialista =
-          Number(
-            tratamiento.especialista || 0
-          ) *
-          proporcion;
-
-        if (
-          !tratamiento.moneda_laboratorio ||
-          tratamiento.moneda_laboratorio ===
-            "MXN"
-        ) {
-
-          acumulado.laboratorioMXN +=
-            laboratorio;
-
-        } else if (
-          tratamiento.moneda_laboratorio ===
-          "USD"
-        ) {
-
-          acumulado.laboratorioUSD +=
-            laboratorio;
-
-        }
-
-        if (
-          !tratamiento.moneda_especialista ||
-          tratamiento.moneda_especialista ===
-            "MXN"
-        ) {
-
-          acumulado.especialistaMXN +=
-            especialista;
-
-        } else if (
-          tratamiento.moneda_especialista ===
-          "USD"
-        ) {
-
-          acumulado.especialistaUSD +=
-            especialista;
-
-        }
-
-        return acumulado;
-
-      },
-      {
-        laboratorioMXN: 0,
-        laboratorioUSD: 0,
-        especialistaMXN: 0,
-        especialistaUSD: 0,
-      }
-    );
-
-  const totalLaboratorioMXN =
-    costosClinicosPeriodo
-      .laboratorioMXN;
-
-  const totalLaboratorioUSD =
-    costosClinicosPeriodo
-      .laboratorioUSD;
-
-  const totalEspecialistaMXN =
-    costosClinicosPeriodo
-      .especialistaMXN;
-
-  const totalEspecialistaUSD =
-    costosClinicosPeriodo
-      .especialistaUSD;
-
   /*
   |--------------------------------------------------------------------------
   | BASE CLÍNICA POR MONEDA
   |--------------------------------------------------------------------------
   */
 
-  const totalBaseClinicaMXN =
-    cobradoMXN
-    -
-    totalLaboratorioMXN
-    -
-    totalEspecialistaMXN
-    -
-    totalComisionBanco;
+  const baseClinicaCobro = (pago: PagoIndicador): number => {
+    if (pago.es_cargo_adicional === true) {
+      const tc = pago.moneda === "USD" ? Number(pago.tipo_cambio) : 1;
+      const bruto = Number(pago.monto_mxn);
+      const banco = Number(pago.comision_banco ?? 0);
+      if (!Number.isFinite(tc) || tc <= 0 || !Number.isFinite(bruto) || bruto <= 0 || !Number.isFinite(banco) || banco < 0) return 0;
+      return Math.max(0, bruto - banco) / tc;
+    }
+    if (pago.base_comision_doctor == null) return 0;
+    const base = Number(pago.base_comision_doctor);
+    return Number.isFinite(base) && base >= 0 ? base : 0;
+  };
 
-  const totalBaseClinicaUSD =
-    cobradoUSD
-    -
-    totalLaboratorioUSD
-    -
-    totalEspecialistaUSD;
+  const totalBaseClinicaMXN = pagosFiltrados
+    .filter(pago => pago.moneda === "MXN")
+    .reduce((total, pago) => total + baseClinicaCobro(pago), 0);
+
+  const totalBaseClinicaUSD = pagosFiltrados
+    .filter(pago => pago.moneda === "USD")
+    .reduce((total, pago) => total + baseClinicaCobro(pago), 0);
 
   /*
   |--------------------------------------------------------------------------
