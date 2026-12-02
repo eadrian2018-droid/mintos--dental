@@ -31,7 +31,7 @@ export default function PacienteHistorialMedico({
 }: PacienteHistorialMedicoProps) {
   return (
     <div className="
-      space-y-3
+      space-y-5
       rounded-[22px]
       border
       border-[var(--mint-border-teal)]
@@ -74,9 +74,9 @@ export default function PacienteHistorialMedico({
 
         const claseRespuesta = (valor: any) => {
           const texto = textoRespuesta(valor);
-          if (texto === (es ? "Sí" : "Yes")) return "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200";
-          if (texto === "No") return "border-red-300 bg-red-50 text-red-800 dark:border-red-700 dark:bg-red-950 dark:text-red-200";
-          return "border-[var(--mint-border)] bg-[var(--mint-surface)] mint-text-secondary";
+          if (texto === (es ? "Sí" : "Yes")) return "border-emerald-800 bg-emerald-700 text-white";
+          if (texto === "No") return "border-red-800 bg-red-700 text-white";
+          return "border-slate-600 bg-slate-600 text-white";
         };
 
         const fechaNacimiento =
@@ -114,7 +114,7 @@ export default function PacienteHistorialMedico({
                   </p>
 
                   <h3 className="
-                    text-2xl font-bold
+                    text-3xl font-bold
                     mint-text-primary mt-1
                   ">
                     {es ? "Historial Médico" : "Medical History"}
@@ -146,7 +146,7 @@ export default function PacienteHistorialMedico({
 
               <div className="
                 grid grid-cols-1 md:grid-cols-2
-                xl:grid-cols-4 gap-2
+                gap-4
               ">
                 {[
                   [
@@ -171,17 +171,17 @@ export default function PacienteHistorialMedico({
                     className="
                       rounded-2xl
                       border border-[var(--mint-border)]
-                      bg-[var(--mint-bg-soft)] px-3 py-2
+                      bg-[var(--mint-bg-soft)] px-4 py-3
                     "
                   >
                     <p className="
-                      text-xs font-semibold mint-text-muted
+                      text-sm font-semibold mint-text-secondary
                     ">
                       {String(etiqueta)}
                     </p>
 
                     <p className="
-                      mt-1 text-sm font-bold
+                      mt-1 text-base font-bold
                       mint-text-primary whitespace-pre-wrap
                     ">
                       {String(valor || "-")}
@@ -193,16 +193,16 @@ export default function PacienteHistorialMedico({
               <div className="
                 mt-4 rounded-2xl
                 border border-[var(--mint-border)]
-                bg-[var(--mint-bg-soft)] px-3 py-2
+                bg-[var(--mint-bg-soft)] px-4 py-3
               ">
                 <p className="
-                  text-xs font-semibold mint-text-muted
+                  text-sm font-semibold mint-text-secondary
                 ">
                   {es ? "Motivo de consulta" : "Reason for visit"}
                 </p>
 
                 <p className="
-                  mt-1 text-sm font-bold
+                  mt-1 text-base font-bold
                   mint-text-primary whitespace-pre-wrap
                 ">
                   {datosGenerales?.motivo_consulta || "-"}
@@ -221,7 +221,7 @@ export default function PacienteHistorialMedico({
                 ">
                   <div className="mb-3">
                     <h3 className="
-                      text-xl font-bold mint-text-primary
+                      text-2xl font-bold mint-text-primary
                     ">
                       {es ? "Antecedentes médicos" : "Medical history"}
                     </h3>
@@ -236,7 +236,7 @@ export default function PacienteHistorialMedico({
                   </div>
 
                   <div className="
-                    grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-2
+                    grid grid-cols-1 lg:grid-cols-2 gap-4
                   ">
                     {antecedentes.map(
                       (item: any, index: number) => (
@@ -245,22 +245,19 @@ export default function PacienteHistorialMedico({
                           className="
                             rounded-2xl
                             border border-[var(--mint-border)]
-                            bg-[var(--mint-bg-soft)] px-3 py-2
+                            bg-[var(--mint-bg-soft)] px-4 py-3
                           "
                         >
                           <div className="
-                            flex flex-wrap items-center gap-x-2 gap-y-1
+                            block leading-relaxed
                           ">
-                            <p className="
-                              text-sm font-semibold mint-text-primary
-                            ">
+                            <span className="text-base font-semibold mint-text-primary">
                               {traducirPreguntaHistorial(
                                 String(item?.id || ""),
                                 String(item?.pregunta || "")
                               )}
-                            </p>
-
-                            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-bold ${claseRespuesta(item?.respuesta)}`}>
+                            </span>{" "}
+                            <span className={`inline-block max-w-full break-words align-baseline rounded-full border px-2.5 py-0.5 text-sm font-bold ${claseRespuesta(item?.respuesta)}`}>
                               {textoRespuesta(item?.respuesta)}
                             </span>
                           </div>
@@ -273,7 +270,7 @@ export default function PacienteHistorialMedico({
                               px-3 py-2.5
                             ">
                               <p className="
-                                text-xs font-semibold mint-text-muted
+                                text-sm font-semibold mint-text-secondary
                               ">
                                 {es ? "Detalle" : "Details"}
                               </p>
@@ -301,7 +298,7 @@ export default function PacienteHistorialMedico({
                 ">
                   <div className="mb-3">
                     <h3 className="
-                      text-xl font-bold mint-text-primary
+                      text-2xl font-bold mint-text-primary
                     ">
                       {es
                         ? "Hábitos y salud oral"
@@ -318,7 +315,7 @@ export default function PacienteHistorialMedico({
                   </div>
 
                   <div className="
-                    grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-2
+                    grid grid-cols-1 lg:grid-cols-2 gap-4
                   ">
                     {habitos.map(
                       (item: any, index: number) => (
@@ -327,22 +324,19 @@ export default function PacienteHistorialMedico({
                           className="
                             rounded-2xl
                             border border-[var(--mint-border)]
-                            bg-[var(--mint-bg-soft)] px-3 py-2
+                            bg-[var(--mint-bg-soft)] px-4 py-3
                           "
                         >
                           <div className="
-                            flex flex-wrap items-center gap-x-2 gap-y-1
+                            block leading-relaxed
                           ">
-                            <p className="
-                              text-sm font-semibold mint-text-primary
-                            ">
+                            <span className="text-base font-semibold mint-text-primary">
                               {traducirPreguntaHistorial(
                                 String(item?.id || ""),
                                 String(item?.pregunta || "")
                               )}
-                            </p>
-
-                            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-bold ${claseRespuesta(item?.respuesta)}`}>
+                            </span>{" "}
+                            <span className={`inline-block max-w-full break-words align-baseline rounded-full border px-2.5 py-0.5 text-sm font-bold ${claseRespuesta(item?.respuesta)}`}>
                               {textoRespuesta(item?.respuesta)}
                             </span>
                           </div>
@@ -369,7 +363,7 @@ export default function PacienteHistorialMedico({
                   shadow-[var(--mint-shadow-card)]
                 ">
                   <h3 className="
-                    text-xl font-bold mint-text-primary
+                    text-2xl font-bold mint-text-primary
                   ">
                     {es
                       ? "Observaciones del paciente"
@@ -396,7 +390,7 @@ export default function PacienteHistorialMedico({
                 shadow-[var(--mint-shadow-card)]
               ">
                 <h3 className="
-                  text-xl font-bold mint-text-primary mb-3
+                  text-2xl font-bold mint-text-primary mb-3
                 ">
                   {es
                     ? "Historial médico anterior"
@@ -425,7 +419,7 @@ export default function PacienteHistorialMedico({
                       className="
                         rounded-2xl
                         border border-[var(--mint-border)]
-                        bg-[var(--mint-bg-soft)] px-3 py-2
+                        bg-[var(--mint-bg-soft)] px-4 py-3
                       "
                     >
                       <p className="

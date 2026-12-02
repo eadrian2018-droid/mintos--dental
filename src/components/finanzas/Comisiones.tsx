@@ -1,6 +1,9 @@
+import SelectorPeriodo from "./SelectorPeriodo";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { Dispatch, SetStateAction } from "react";
+
+import type { Paciente } from "../../types/Paciente";
 
 import type { Doctor } from "../../types/Doctor";
 
@@ -16,10 +19,13 @@ import { calcularComisionNeta } from "../../lib/comisionNeta";
 
 import { obtenerFechaLocalMintOS, validarFechaEfectivaMintOS } from "../../services/cargosAdicionales.service";
 
+import usePeriodo from "../../hooks/usePeriodo";
+
 import { registrarBitacora } from "../../lib/registrarBitacora";
 
 type PagoComision = {
   id?: number;
+  fecha?: string | null;
   doctor_id?: number | null;
   tratamiento_id?: number;
   moneda?: string;
@@ -46,6 +52,7 @@ type PagoComision = {
 };
 
 type ComisionesProps = {
+  pacientes?: Paciente[];
   doctores: Doctor[];
   tratamientos: Tratamiento[];
   pagos?: PagoComision[];
@@ -54,6 +61,8 @@ type ComisionesProps = {
 
   setMostrarDetalleDoctor: Dispatch<SetStateAction<boolean>>;
 };
+
+type PeriodoComisiones = "semana" | "semana_pasada" | "mes" | "anio" | "historico" | "personalizado";
 
 type Vista = "doctores" | "especialistas";
 
@@ -65,6 +74,7 @@ const redondearImporte = (importe: number) =>
   Math.round((importe + Number.EPSILON) * 100) / 100;
 
 export default function Comisiones({
+  pacientes = [],
   doctores,
   tratamientos,
   pagos = [],
@@ -86,6 +96,16 @@ export default function Comisiones({
   const es = language === "es";
   const locale = es ? "es-MX" : "en-US";
   const tr = (espanol: string, english: string) => es ? espanol : english;
+
+  const [periodo, setPeriodo] = useState<PeriodoComisiones>("semana");
+  const [rango, setRango] = useState({ desde: "", hasta: "" });
+  const { fechaDentroPeriodo, fechaInicio, fechaFin } = usePeriodo({
+    periodo,
+    tratamientos: [],
+    gastos: [],
+    fechaInicioPersonalizada: rango.desde,
+    fechaFinPersonalizada: rango.hasta,
+  });
 
   const [fechaPagoEspecialista, setFechaPagoEspecialista] = useState(obtenerFechaLocalMintOS);
 
@@ -250,7 +270,7 @@ export default function Comisiones({
                 tratamientosDoctor.filter(
                   (tratamiento) =>
                     tratamiento.estado ===
-                    "Finalizado"
+                    "Finalizado" && fechaDentroPeriodo(tratamiento.fecha)
                 );
 
               // FIN-02F: incluir tratamientos en proceso sin alterar el conteo de finalizados.
@@ -275,7 +295,8 @@ export default function Comisiones({
                     pago.doctor_id != null &&
                     Number(pago.doctor_id) === Number(doctor.id) &&
                     ids.has(Number(pago.tratamiento_id)) &&
-                    !pagosAnulados.has(Number(pago.id))
+                    !pagosAnulados.has(Number(pago.id)) &&
+                    fechaDentroPeriodo(pago.fecha)
                 );
 
               const calcularComision = (pago: PagoComision) => {
@@ -388,6 +409,7 @@ export default function Comisiones({
         tratamientosAny,
         pagosAnulados,
         anulacionesCargadas,
+        fechaDentroPeriodo,
       ]
     );
 
@@ -413,6 +435,7 @@ export default function Comisiones({
       0
     );
 
+  const [especialistaDetalleId, setEspecialistaDetalleId] = useState<number | null>(null);
   const [honorarios, setHonorarios] = useState<any[]>([]);
   const [estadoHonorarios, setEstadoHonorarios] = useState<"cargando" | "listo" | "error">("cargando");
 
@@ -458,6 +481,7 @@ export default function Comisiones({
         ...porId.get(Number(h.tratamiento_id)),
         id: Number(h.tratamiento_id),
         pago_id: Number(h.pago_id),
+        paciente_id: Number(h.paciente_id),
         especialista_id: Number(h.especialista_id),
         especialista_nombre: h.especialista_nombre,
         fecha: h.fecha_cobro,
@@ -495,7 +519,7 @@ export default function Comisiones({
                   ) ===
                   Number(
                     doctor.id
-                  )
+                  ) && fechaDentroPeriodo(tratamiento.fecha)
               );
 
             let pendienteMXN = 0;
@@ -565,6 +589,7 @@ export default function Comisiones({
       [
         doctores,
         tratamientosEspecialistas,
+        fechaDentroPeriodo,
       ]
     );
 
@@ -798,6 +823,17 @@ export default function Comisiones({
 
           </div>
 
+        </div>
+        <div className="px-6 pb-5 pt-3 bg-[linear-gradient(120deg,#102f4f_0%,#1b4f68_55%,#0b8f80_100%)]">
+          <SelectorPeriodo es={es} periodo={periodo} inicio={rango.desde}
+            onChange={(periodo, desde, hasta) => { setRango({ desde, hasta }); setPeriodo(periodo); }} />
+
+          <p className="mt-3 text-sm text-white/90">
+            {fechaInicio && fechaFin ? `${fechaInicio} — ${fechaFin}` : tr("Histórico completo", "All history")}
+          </p>
+          <p className="mt-1 text-xs text-white/80">
+            {tr("Comisiones generadas por fecha de cobro, independientemente de su liquidación. El detalle del doctor conserva su propio filtro.", "Commissions generated by collection date, regardless of settlement date. Doctor details retain their own filter.")}
+          </p>
         </div>
         <div className="h-1 bg-[linear-gradient(90deg,#249884_0%,#63c8b2_58%,#d8bd72_100%)]" />
       </div>
@@ -1158,87 +1194,50 @@ export default function Comisiones({
 
                   )
 
-                  : resumenEspecialistas.map(
-                      (
-                        especialista
-                      ) => (
+                  : (
+                    <div className="mint-card overflow-hidden border border-[var(--mint-border)]">
+                      <div className="overflow-x-auto"><table className="mint-table w-full">
+                        <thead><tr><th className="p-4 text-left">{tr("Especialista", "Specialist")}</th>
+{mostrarMXN && <th className="p-4 text-right">{tr("Pendiente MXN", "MXN pending")}</th>}
+{mostrarMXN && <th className="p-4 text-right">{tr("Pagado MXN", "MXN paid")}</th>}
+{mostrarUSD && <th className="p-4 text-right">{tr("Pendiente USD", "USD pending")}</th>}
+{mostrarUSD && <th className="p-4 text-right">{tr("Pagado USD", "USD paid")}</th>}
+                        <th className="p-4 text-right">{tr("Acción", "Action")}</th></tr></thead>
+                        <tbody>{resumenEspecialistas.map(especialista => (
+                          <tr key={especialista.id} className="mint-table-row">
+                            <td className="p-4 font-semibold mint-text-primary">{especialista.nombre}</td>
+{mostrarMXN && <td className="p-4 text-right font-bold" style={{color: "var(--mint-danger)"}}>${formatoMonto(especialista.pendienteMXN)}</td>}
+{mostrarMXN && <td className="p-4 text-right font-bold" style={{color: "var(--mint-success)"}}>${formatoMonto(especialista.pagadoMXN)}</td>}
+{mostrarUSD && <td className="p-4 text-right font-bold" style={{color: "var(--mint-warning)"}}>${formatoMonto(especialista.pendienteUSD)}</td>}
+{mostrarUSD && <td className="p-4 text-right font-bold" style={{color: "var(--mint-success)"}}>${formatoMonto(especialista.pagadoUSD)}</td>}
+                            <td className="p-4 text-right"><button type="button" className="mint-btn mint-btn-action mint-btn-sm" onClick={() => setEspecialistaDetalleId(Number(especialista.id))}>{tr("Ver detalle", "View details")}</button></td>
+                          </tr>
+                        ))}</tbody>
+                      </table></div>
+                    </div>
+                  )
+              }
 
-                        <div
-                          key={
-                            especialista.id
-                          }
-                          className="
-                            mint-card
-                            overflow-hidden
-                            border
-                            border-[var(--mint-border)]
-                            shadow-[0_10px_28px_rgba(15,42,65,0.055)]
-                          "
-                        >
+            </>
 
-                          <div
-                            className="
-                              px-6
-                              py-5
-                              border-b
-                              border-[var(--mint-border)]
-                              flex
-                              flex-col
-                              md:flex-row
-                              md:items-center
-                              md:justify-between
-                              gap-4
-                            "
-                          >
+          )
+      }
 
-                            <div>
-                              <p className="text-[11px] font-bold uppercase tracking-[0.14em] mint-text-brand">
-                                {tr("Especialista", "Specialist")}
-                              </p>
-
-                              <h3 className="text-xl font-bold mint-text-primary mt-1">
-                                {
-                                  especialista.nombre
-                                }
-                              </h3>
-                            </div>
-
-                            <div className="flex gap-3 flex-wrap">
-
-                              {mostrarMXN && (<div className="px-4 py-2 rounded-xl bg-[var(--mint-danger-bg)] border border-[var(--mint-danger-border)]">
-                                <p className="text-[10px] uppercase font-bold text-[var(--mint-danger)]">
-                                  {tr("Pendiente MXN", "MXN pending")}
-                                </p>
-
-                                <p className="font-bold text-[var(--mint-danger)]">
-                                  $
-                                  {
-                                    formatoMonto(
-                                      especialista.pendienteMXN
-                                    )
-                                  }
-                                </p>
-                              </div>)}
-
-                              {mostrarUSD && (<div className="px-4 py-2 rounded-xl bg-[var(--mint-warning-bg)] border border-[var(--mint-warning-border)]">
-                                <p className="text-[10px] uppercase font-bold text-[var(--mint-warning)]">
-                                  {tr("Pendiente USD", "USD pending")}
-                                </p>
-
-                                <p className="font-bold text-[var(--mint-warning)]">
-                                  $
-                                  {
-                                    formatoMonto(
-                                      especialista.pendienteUSD
-                                    )
-                                  }
-                                </p>
-                              </div>)}
-
-                            </div>
-
-                          </div>
-
+      {vista === "especialistas" && estadoHonorarios === "listo" && resumenEspecialistas.filter(item => Number(item.id) === especialistaDetalleId).map(especialista => (
+        <div key={especialista.id} className="fixed inset-0 z-[990] flex items-center justify-center bg-black/60 p-3 sm:p-6">
+          <section role="dialog" aria-modal="true" aria-label={especialista.nombre} className="mint-card w-full max-w-[1500px] max-h-[92vh] overflow-y-auto shadow-2xl">
+            <header className="sticky top-0 z-10 flex items-center justify-between gap-3 px-6 py-4 text-white bg-[linear-gradient(120deg,#102f4f_0%,#0b8f80_100%)]">
+              <h2 className="text-xl font-bold">{especialista.nombre}</h2>
+              <button type="button" className="mint-btn mint-btn-secondary" onClick={() => setEspecialistaDetalleId(null)}>{tr("Cerrar", "Close")}</button>
+            </header>
+            <div className="p-4 sm:p-6">
+              <div className="flex flex-wrap justify-between gap-4 mb-4">
+                <div><p className="text-[11px] font-bold uppercase tracking-wider mint-text-brand">{tr("Historial financiero", "Financial history")}</p><h3 className="text-lg font-bold mint-text-primary">{tr("Honorarios por cobro", "Fees per collection")}</h3><p className="text-xs mint-text-muted">{fechaInicio && fechaFin ? `${fechaInicio} — ${fechaFin}` : tr("Histórico", "All time")}</p></div>
+                <div className="flex flex-wrap gap-2">{mostrarMXN && <div className="rounded-xl border border-[var(--mint-border)] px-3 py-2"><p className="text-[10px] font-bold uppercase" style={{color: "var(--mint-danger)"}}>{tr("Pendiente MXN", "MXN pending")}</p><p className="font-bold mint-text-primary">${formatoMonto(especialista.pendienteMXN)}</p></div>}
+{mostrarMXN && <div className="rounded-xl border border-[var(--mint-border)] px-3 py-2"><p className="text-[10px] font-bold uppercase" style={{color: "var(--mint-success)"}}>{tr("Pagado MXN", "MXN paid")}</p><p className="font-bold mint-text-primary">${formatoMonto(especialista.pagadoMXN)}</p></div>}
+{mostrarUSD && <div className="rounded-xl border border-[var(--mint-border)] px-3 py-2"><p className="text-[10px] font-bold uppercase" style={{color: "var(--mint-warning)"}}>{tr("Pendiente USD", "USD pending")}</p><p className="font-bold mint-text-primary">${formatoMonto(especialista.pendienteUSD)}</p></div>}
+{mostrarUSD && <div className="rounded-xl border border-[var(--mint-border)] px-3 py-2"><p className="text-[10px] font-bold uppercase" style={{color: "var(--mint-success)"}}>{tr("Pagado USD", "USD paid")}</p><p className="font-bold mint-text-primary">${formatoMonto(especialista.pagadoUSD)}</p></div>}</div>
+              </div>
                           <div className="overflow-x-auto">
 
                             <table className="mint-table w-full">
@@ -1246,8 +1245,9 @@ export default function Comisiones({
                               <thead>
                                 <tr>
                                   <th className="p-4 text-left">
-                                    {tr("Fecha", "Date")}
+                                    {tr("Fecha cobro", "Collection date")}
                                   </th>
+                                  <th className="p-4 text-left">{tr("Paciente", "Patient")}</th>
                                   <th className="p-4 text-left">
                                     {tr("Tratamiento", "Treatment")}
                                   </th>
@@ -1255,7 +1255,7 @@ export default function Comisiones({
                                     {tr("Estado", "Status")}
                                   </th>
                                   <th className="p-4 text-right">
-                                    {tr("Costo", "Cost")}
+                                    {tr("Honorario", "Fee")}
                                   </th>
                                   <th className="p-4 text-center">
                                     {tr("Pago", "Payment")}
@@ -1299,6 +1299,7 @@ export default function Comisiones({
                                               }
                                             </td>
 
+                                            <td className="p-4">{pacientes.find(p => Number(p.id) === Number(tratamiento.paciente_id))?.nombre || "—"}</td>
                                             <td className="p-4">
                                               <p className="font-semibold mint-text-primary">
                                                 {
@@ -1477,16 +1478,12 @@ export default function Comisiones({
 
                           </div>
 
-                        </div>
 
-                      )
-                    )
-              }
-
-            </>
-
-          )
-      }
+              {especialista.tratamientos.length === 0 && <p className="p-6 text-center mint-text-muted">{tr("Sin honorarios en este periodo.", "No fees in this period.")}</p>}
+            </div>
+          </section>
+        </div>
+      ))}
 
       {
         tratamientoPago &&

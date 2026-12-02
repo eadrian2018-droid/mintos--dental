@@ -8,6 +8,8 @@ type Props = {
   tratamientos: Tratamiento[];
   gastos: Gasto[];
   mesSeleccionado?: string;
+  fechaInicioPersonalizada?: string;
+  fechaFinPersonalizada?: string;
 };
 
 const ZONA_HORARIA_MINTOS = "America/Hermosillo";
@@ -96,6 +98,8 @@ export default function usePeriodo({
   tratamientos,
   gastos,
   mesSeleccionado,
+  fechaInicioPersonalizada,
+  fechaFinPersonalizada,
 }: Props) {
 
   const fechaActualMintOS =
@@ -263,6 +267,28 @@ export default function usePeriodo({
 
       break;
 
+    case "personalizado": {
+
+      fechaInicio = obtenerFechaCalendarioMintOS(
+        fechaInicioPersonalizada
+      );
+
+      fechaFin = obtenerFechaCalendarioMintOS(
+        fechaFinPersonalizada
+      );
+
+      if (
+        !fechaInicio ||
+        !fechaFin ||
+        fechaInicio > fechaFin
+      ) {
+        fechaInicio = null;
+        fechaFin = null;
+      }
+
+      break;
+    }
+
     default:
 
       break;
@@ -286,7 +312,7 @@ export default function usePeriodo({
       }
 
       if (!fechaInicio || !fechaFin) {
-        return true;
+        return periodo !== "personalizado";
       }
 
       return (

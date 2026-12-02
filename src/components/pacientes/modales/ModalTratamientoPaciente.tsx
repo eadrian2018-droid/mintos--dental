@@ -114,6 +114,13 @@ export default function ModalTratamientoPaciente({
   const buscarCatalogo = (formulario: NuevoTratamiento) => formulario.catalogo_tratamiento_id != null
     ? catalogoTratamientos.find((item: any) => Number(item.id) === formulario.catalogo_tratamiento_id)
     : catalogoTratamientos.find((item: any) => item.nombre === formulario.tratamiento);
+  const doctoresResponsables = doctores.filter((doctor: any) =>
+    doctor.activo === true &&
+    (doctor.tipo_doctor === "doctor" || doctor.tipo_doctor === "ambos")
+  );
+  const responsableSeleccionable = doctoresResponsables.some((doctor: any) =>
+    String(doctor.id) === String(doctorSeleccionado?.id)
+  );
   const tratamientoId = buscarCatalogo(nuevoTratamiento)?.id;
   const especialistaExterno = doctores.find((item: any) => String(item.id) === String(nuevoTratamiento.especialista_id));
   const tarifasEspecialista = especialistasDisponibles.filter((tarifa: any) =>
@@ -281,15 +288,20 @@ export default function ModalTratamientoPaciente({
                       </label>
                       <select
                         className="mint-input w-full p-3"
-                        value={doctorSeleccionado?.id != null ? String(doctorSeleccionado.id) : ""}
+                        value={doctorSeleccionado?.id != null && (responsableSeleccionable || editandoIndex !== null) ? String(doctorSeleccionado.id) : ""}
                         onChange={(e) => {
-                          const doctor = doctores.find((item: any) => String(item.id) === e.target.value);
+                          const doctor = doctoresResponsables.find((item: any) => String(item.id) === e.target.value);
                           setDoctorSeleccionado(doctor || null);
                           setNuevoTratamiento((prev) => ({ ...prev, doctor: doctor?.nombre || "" }));
                         }}
                       >
                         <option value="">{es ? "Seleccionar doctor" : "Select doctor"}</option>
-                        {doctores.map((doctor: any) => (
+                        {editandoIndex !== null && doctorSeleccionado?.id != null && !responsableSeleccionable && (
+                          <option value={String(doctorSeleccionado.id)} disabled>
+                            {doctorSeleccionado.nombre} ({es ? "Histórico" : "Historical"})
+                          </option>
+                        )}
+                        {doctoresResponsables.map((doctor: any) => (
                           <option key={doctor.id} value={doctor.id}>{doctor.nombre}</option>
                         ))}
                       </select>
@@ -672,6 +684,7 @@ export default function ModalTratamientoPaciente({
                 onClick={
                   guardarTratamiento
                 }
+                disabled={editandoIndex === null && !responsableSeleccionable}
                 className="
                   mint-btn
                   mint-btn-primary

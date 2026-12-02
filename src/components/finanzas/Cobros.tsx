@@ -1,3 +1,4 @@
+import SelectorPeriodo from "./SelectorPeriodo";
 import {
   useEffect,
   useMemo,
@@ -12,6 +13,8 @@ import {
   useLanguage,
 } from "../../context/LanguageContext";
 import { useAuth } from "../../context/AuthContext";
+
+import usePeriodo, { obtenerFechaCalendarioMintOS } from "../../hooks/usePeriodo";
 
 type Cobro = {
   id: number;
@@ -47,7 +50,9 @@ type PeriodoCobros =
   | "semana"
   | "mes"
   | "anio"
-  | "historico";
+  | "historico"
+  | "semana_pasada"
+  | "personalizado";
 
 type DiaSemanaFiltro = {
   clave: string;
@@ -120,6 +125,10 @@ export default function Cobros() {
   ] = useState<PeriodoCobros>(
     "semana"
   );
+
+  const [filtroCobro, setFiltroCobro] = useState<"todos" | "tarjeta" | "efectivo_usd" | "efectivo_mxn" | "transferencia">("todos");
+
+  const [rango, setRango] = useState({ desde: "", hasta: "" });
 
   const [
     diaSeleccionado,
@@ -299,330 +308,49 @@ export default function Cobros() {
     }
   }
 
-  function obtenerInicioDia(
-    fecha: Date
-  ) {
-
-    const resultado =
-      new Date(
-        fecha
-      );
-
-    resultado.setHours(
-      0,
-      0,
-      0,
-      0
-    );
-
-    return resultado;
-
-  }
-
-  function obtenerFinDia(
-    fecha: Date
-  ) {
-
-    const resultado =
-      new Date(
-        fecha
-      );
-
-    resultado.setHours(
-      23,
-      59,
-      59,
-      999
-    );
-
-    return resultado;
-
-  }
-
-  function obtenerInicioSemana(
-    fecha: Date
-  ) {
-
-    const resultado =
-      obtenerInicioDia(
-        fecha
-      );
-
-    const dia =
-      resultado.getDay();
-
-    const diferencia =
-      dia === 0
-        ? -6
-        : 1 - dia;
-
-    resultado.setDate(
-      resultado.getDate() +
-      diferencia
-    );
-
-    return resultado;
-
-  }
-
-  const hoy =
-    new Date();
-
-  const lunesSemana =
-    useMemo(
-      () =>
-        obtenerInicioSemana(
-          hoy
-        ),
-      []
-    );
-
-  const sabadoSemana =
-    useMemo(
-      () => {
-
-        const fecha =
-          new Date(
-            lunesSemana
-          );
-
-        fecha.setDate(
-          lunesSemana.getDate() +
-          5
-        );
-
-        return obtenerFinDia(
-          fecha
-        );
-
-      },
-      [
-        lunesSemana,
-      ]
-    );
-
-  const diasSemana =
-    useMemo<DiaSemanaFiltro[]>(
-      () => {
-
-        const nombres =
-          es
-            ? [
-                "Lun",
-                "Mar",
-                "Mié",
-                "Jue",
-                "Vie",
-                "Sáb",
-              ]
-            : [
-                "Mon",
-                "Tue",
-                "Wed",
-                "Thu",
-                "Fri",
-                "Sat",
-              ];
-
-        return nombres.map(
-          (
-            etiqueta,
-            indice
-          ) => {
-
-            const fecha =
-              new Date(
-                lunesSemana
-              );
-
-            fecha.setDate(
-              lunesSemana.getDate() +
-              indice
-            );
-
-            const clave =
-              [
-                fecha.getFullYear(),
-                String(
-                  fecha.getMonth() +
-                  1
-                ).padStart(
-                  2,
-                  "0"
-                ),
-                String(
-                  fecha.getDate()
-                ).padStart(
-                  2,
-                  "0"
-                ),
-              ].join(
-                "-"
-              );
-
-            return {
-              clave,
-              etiqueta,
-              fecha,
-            };
-
-          }
-        );
-
-      },
-      [
-        lunesSemana,
-        es,
-      ]
-    );
-
-  const cobrosFiltradosPeriodo =
-    useMemo(
-      () => {
-
-        if (
-          periodo ===
-          "historico"
-        ) {
-
-          return cobros;
-
-        }
-
-        return cobros.filter(
-          (
-            cobro
-          ) => {
-
-            const fechaCobro =
-              new Date(
-                cobro.fecha
-              );
-
-            if (
-              periodo ===
-              "semana"
-            ) {
-
-              return (
-                fechaCobro >=
-                  lunesSemana &&
-                fechaCobro <=
-                  sabadoSemana
-              );
-
-            }
-
-            if (
-              periodo ===
-              "mes"
-            ) {
-
-              return (
-                fechaCobro.getFullYear() ===
-                  hoy.getFullYear() &&
-                fechaCobro.getMonth() ===
-                  hoy.getMonth()
-              );
-
-            }
-
-            if (
-              periodo ===
-              "anio"
-            ) {
-
-              return (
-                fechaCobro.getFullYear() ===
-                hoy.getFullYear()
-              );
-
-            }
-
-            return true;
-
-          }
-        );
-
-      },
-      [
-        cobros,
-        periodo,
-        lunesSemana,
-        sabadoSemana,
-      ]
-    );
-
-  const cobrosTabla =
-    useMemo(
-      () => {
-
-        if (
-          periodo !==
-            "semana" ||
-          diaSeleccionado ===
-            "todos"
-        ) {
-
-          return cobrosFiltradosPeriodo;
-
-        }
-
-        const dia =
-          diasSemana.find(
-            (
-              item
-            ) =>
-              item.clave ===
-              diaSeleccionado
-          );
-
-        if (
-          !dia
-        ) {
-
-          return cobrosFiltradosPeriodo;
-
-        }
-
-        const inicioDia =
-          obtenerInicioDia(
-            dia.fecha
-          );
-
-        const finDia =
-          obtenerFinDia(
-            dia.fecha
-          );
-
-        return cobrosFiltradosPeriodo.filter(
-          (
-            cobro
-          ) => {
-
-            const fechaCobro =
-              new Date(
-                cobro.fecha
-              );
-
-            return (
-              fechaCobro >=
-                inicioDia &&
-              fechaCobro <=
-                finDia
-            );
-
-          }
-        );
-
-      },
-      [
-        cobrosFiltradosPeriodo,
-        periodo,
-        diaSeleccionado,
-        diasSemana,
-      ]
-    );
+  const { hoy, fechaInicio, fechaFin, fechaDentroPeriodo } = usePeriodo({
+    periodo,
+    tratamientos: [],
+    gastos: [],
+    fechaInicioPersonalizada: rango.desde,
+    fechaFinPersonalizada: rango.hasta,
+  });
+
+  const esSemana = periodo === "semana" || periodo === "semana_pasada";
+
+  const diasSemana = useMemo<DiaSemanaFiltro[]>(() => {
+    if (!esSemana || !fechaInicio) return [];
+    const nombres = es
+      ? ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
+      : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    return nombres.map((etiqueta, indice) => {
+      const fecha = new Date(`${fechaInicio}T12:00:00`);
+      fecha.setDate(fecha.getDate() + indice);
+      const clave = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}-${String(fecha.getDate()).padStart(2, "0")}`;
+      return { clave, etiqueta, fecha };
+    });
+  }, [esSemana, fechaInicio, es]);
+
+  const cobrosFiltradosPeriodo = useMemo(
+    () => cobros.filter(cobro => fechaDentroPeriodo(cobro.fecha)),
+    [cobros, fechaDentroPeriodo]
+  );
+
+  const cobrosTabla = useMemo(() => {
+    const filtrarDia = esSemana && diaSeleccionado !== "todos" &&
+      diasSemana.some(dia => dia.clave === diaSeleccionado);
+
+    return cobrosFiltradosPeriodo.filter(cobro => {
+      if (filtrarDia && obtenerFechaCalendarioMintOS(cobro.fecha) !== diaSeleccionado) return false;
+      switch (filtroCobro) {
+        case "tarjeta": return cobro.metodo_pago === "Tarjeta";
+        case "efectivo_usd": return cobro.metodo_pago === "Efectivo" && cobro.moneda === "USD";
+        case "efectivo_mxn": return cobro.metodo_pago === "Efectivo" && cobro.moneda === "MXN";
+        case "transferencia": return cobro.metodo_pago === "Transferencia";
+        default: return true;
+      }
+    });
+  }, [cobrosFiltradosPeriodo, esSemana, diaSeleccionado, diasSemana, filtroCobro]);
 
 
   /*
@@ -775,28 +503,11 @@ export default function Cobros() {
 
   function obtenerDescripcionPeriodo() {
 
-    if (
-      periodo ===
-      "semana"
-    ) {
-
-      return (
-        `${lunesSemana.toLocaleDateString(
-          locale,
-          {
-            day: "numeric",
-            month: "short",
-          }
-        )} — ${sabadoSemana.toLocaleDateString(
-          locale,
-          {
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          }
-        )}`
-      );
-
+    if ((esSemana || periodo === "personalizado") && fechaInicio && fechaFin) {
+      const formato = (fecha: string) => new Date(`${fecha}T12:00:00`).toLocaleDateString(locale, {
+        day: "numeric", month: "short", year: "numeric",
+      });
+      return `${formato(fechaInicio)} — ${formato(fechaFin)}`;
     }
 
     if (
@@ -909,174 +620,9 @@ export default function Cobros() {
 
           </div>
 
-          <div
-            className="
-              inline-flex
-              items-center
-              self-start
-              xl:self-center
-              rounded-xl
-              border
-              border-white/20
-              bg-white/10
-              p-1
-              shadow-[0_5px_14px_rgba(15,42,65,0.07)]
-            "
-          >
+          <SelectorPeriodo es={es} periodo={periodo} inicio={rango.desde}
+            onChange={(periodo, desde, hasta) => { setRango({ desde, hasta }); setPeriodo(periodo); }} />
 
-            <button
-              type="button"
-              onClick={() =>
-                setPeriodo(
-                  "semana"
-                )
-              }
-              className={`
-                px-4
-                py-2
-                rounded-lg
-                text-sm
-                font-semibold
-                transition-all
-
-                ${
-                  periodo ===
-                  "semana"
-
-                    ? `
-                        !bg-white
-                        !text-[#102f4f]
-                        shadow-sm
-                        ring-1
-                        ring-white/30
-                      `
-
-                    : `
-                        !text-white/80
-                        hover:!text-white
-                        hover:bg-white/10
-                      `
-                }
-              `}
-            >
-              {es ? "Semana" : "Week"}
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setPeriodo(
-                  "mes"
-                )
-              }
-              className={`
-                px-4
-                py-2
-                rounded-lg
-                text-sm
-                font-semibold
-                transition-all
-
-                ${
-                  periodo ===
-                  "mes"
-
-                    ? `
-                        !bg-white
-                        !text-[#102f4f]
-                        shadow-sm
-                        ring-1
-                        ring-white/30
-                      `
-
-                    : `
-                        !text-white/80
-                        hover:!text-white
-                        hover:bg-white/10
-                      `
-                }
-              `}
-            >
-              {es ? "Mes" : "Month"}
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setPeriodo(
-                  "anio"
-                )
-              }
-              className={`
-                px-4
-                py-2
-                rounded-lg
-                text-sm
-                font-semibold
-                transition-all
-
-                ${
-                  periodo ===
-                  "anio"
-
-                    ? `
-                        !bg-white
-                        !text-[#102f4f]
-                        shadow-sm
-                        ring-1
-                        ring-white/30
-                      `
-
-                    : `
-                        !text-white/80
-                        hover:!text-white
-                        hover:bg-white/10
-                      `
-                }
-              `}
-            >
-              {es ? "Año" : "Year"}
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setPeriodo(
-                  "historico"
-                )
-              }
-              className={`
-                px-4
-                py-2
-                rounded-lg
-                text-sm
-                font-semibold
-                transition-all
-
-                ${
-                  periodo ===
-                  "historico"
-
-                    ? `
-                        !bg-white
-                        !text-[#102f4f]
-                        shadow-sm
-                        ring-1
-                        ring-white/30
-                      `
-
-                    : `
-                        !text-white/80
-                        hover:!text-white
-                        hover:bg-white/10
-                      `
-                }
-              `}
-            >
-              {es ? "Histórico" : "History"}
-            </button>
-
-          </div>
 
         </div>
 
@@ -1616,43 +1162,19 @@ export default function Cobros() {
 
             </div>
 
-            <button
-              type="button"
-              onClick={
-                cargarDatos
-              }
-              disabled={
-                cargando
-              }
-              className="
-                inline-flex
-                items-center
-                justify-center
-                self-start
-                xl:self-center
-                rounded-xl
-                border
-                border-[var(--mint-border-teal)]
-                bg-white
-                px-4
-                py-2
-                text-sm
-                font-semibold
-                mint-text-primary
-                shadow-[0_4px_12px_rgba(15,42,65,0.06)]
-                transition-all
-                hover:bg-[var(--mint-surface-teal)]
-                hover:border-[var(--mint-teal-soft)]
-                disabled:opacity-50
-                disabled:cursor-not-allowed
-              "
+            <select
+              aria-label={es ? "Filtrar cobros" : "Filter collections"}
+              value={filtroCobro}
+              onChange={(event) => setFiltroCobro(event.target.value as typeof filtroCobro)}
+              disabled={cargando}
+              className="mint-input w-full xl:w-auto self-start xl:self-center rounded-xl border border-[var(--mint-border-teal)] bg-white px-4 py-2 text-sm font-semibold mint-text-primary shadow-sm disabled:opacity-50"
             >
-              {
-                cargando
-                  ? (es ? "Actualizando..." : "Refreshing...")
-                  : (es ? "Actualizar" : "Refresh")
-              }
-            </button>
+              <option value="todos">{es ? "Filtrar cobros: Todos" : "Filter collections: All"}</option>
+              <option value="tarjeta">{es ? "Tarjeta" : "Card"}</option>
+              {mostrarUSD && <option value="efectivo_usd">{es ? "Efectivo USD" : "Cash USD"}</option>}
+              {mostrarMXN && <option value="efectivo_mxn">{es ? "Efectivo MXN" : "Cash MXN"}</option>}
+              <option value="transferencia">{es ? "Transferencia" : "Bank transfer"}</option>
+            </select>
 
           </div>
 
@@ -1660,8 +1182,7 @@ export default function Cobros() {
           {/* FILTRO DIARIO */}
 
           {
-            periodo ===
-            "semana"
+            esSemana
 
             &&
 
@@ -1962,6 +1483,7 @@ export default function Cobros() {
                                   ).toLocaleString(
                                     locale,
                                     {
+                                      timeZone: "America/Hermosillo",
                                       dateStyle:
                                         "short",
 

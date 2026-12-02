@@ -1,3 +1,4 @@
+import SelectorPeriodo from "./SelectorPeriodo";
 import {
   useEffect,
   useMemo,
@@ -30,7 +31,8 @@ type PeriodoGastos =
   | "semana_pasada"
   | "mes"
   | "anio"
-  | "historico";
+  | "historico"
+  | "personalizado";
 
 type GastosProps = {
 
@@ -344,6 +346,8 @@ export default function Gastos({
     "semana"
   );
 
+  const [rango, setRango] = useState({ desde: "", hasta: "" });
+
   const {
     hoy,
     lunesSemana,
@@ -353,6 +357,8 @@ export default function Gastos({
     gastosFiltrados: gastosPeriodo,
   } = usePeriodo({
     periodo: periodoGastos,
+    fechaInicioPersonalizada: rango.desde,
+    fechaFinPersonalizada: rango.hasta,
     tratamientos: [],
     gastos: gastosFiltrados,
   });
@@ -527,6 +533,10 @@ export default function Gastos({
     useMemo(
       () => {
 
+        if (periodoGastos === "personalizado") {
+          return `${rango.desde} — ${rango.hasta}`;
+        }
+
         if (
           periodoGastos === "semana" ||
           periodoGastos === "semana_pasada"
@@ -605,6 +615,7 @@ export default function Gastos({
       },
       [
         periodoGastos,
+        rango,
         lunesSemana,
         domingoSemana,
         lunesSemanaPasada,
@@ -781,239 +792,8 @@ export default function Gastos({
 
           </div>
 
-          <div
-            className="
-              inline-flex
-              flex-wrap
-              items-center
-              self-start
-              xl:self-center
-              rounded-xl
-              border
-              border-white/20
-              bg-white/10
-              p-1
-              shadow-sm
-            "
-          >
-
-            <button
-              type="button"
-              onClick={() =>
-                setPeriodoGastos(
-                  "semana"
-                )
-              }
-              className={`
-                px-4
-                py-2
-                rounded-lg
-                text-sm
-                font-semibold
-                transition-all
-
-                ${
-                  periodoGastos ===
-                  "semana"
-
-                    ? `
-                        !bg-[#102f4f]
-                        !text-white
-                        shadow-sm
-                        ring-1
-                        ring-[#63c8b2]
-                      `
-
-                    : `
-                        text-white/75
-                        hover:text-white
-                      `
-                }
-              `}
-            >
-
-              {
-                es
-                  ? "Semana"
-                  : "Week"
-              }
-
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setPeriodoGastos(
-                  "semana_pasada"
-                )
-              }
-              className={`
-                px-4
-                py-2
-                rounded-lg
-                text-sm
-                font-semibold
-                transition-all
-
-                ${
-                  periodoGastos ===
-                  "semana_pasada"
-
-                    ? `
-                        !bg-[#102f4f]
-                        !text-white
-                        shadow-sm
-                        ring-1
-                        ring-[#63c8b2]
-                      `
-
-                    : `
-                        text-white/75
-                        hover:text-white
-                      `
-                }
-              `}
-            >
-
-              {
-                es
-                  ? "Semana pasada"
-                  : "Last week"
-              }
-
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setPeriodoGastos(
-                  "mes"
-                )
-              }
-              className={`
-                px-4
-                py-2
-                rounded-lg
-                text-sm
-                font-semibold
-                transition-all
-
-                ${
-                  periodoGastos ===
-                  "mes"
-
-                    ? `
-                        !bg-[#102f4f]
-                        !text-white
-                        shadow-sm
-                        ring-1
-                        ring-[#63c8b2]
-                      `
-
-                    : `
-                        text-white/75
-                        hover:text-white
-                      `
-                }
-              `}
-            >
-
-              {
-                es
-                  ? "Mes"
-                  : "Month"
-              }
-
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setPeriodoGastos(
-                  "anio"
-                )
-              }
-              className={`
-                px-4
-                py-2
-                rounded-lg
-                text-sm
-                font-semibold
-                transition-all
-
-                ${
-                  periodoGastos ===
-                  "anio"
-
-                    ? `
-                        !bg-[#102f4f]
-                        !text-white
-                        shadow-sm
-                        ring-1
-                        ring-[#63c8b2]
-                      `
-
-                    : `
-                        text-white/75
-                        hover:text-white
-                      `
-                }
-              `}
-            >
-
-              {
-                es
-                  ? "Año"
-                  : "Year"
-              }
-
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setPeriodoGastos(
-                  "historico"
-                )
-              }
-              className={`
-                px-4
-                py-2
-                rounded-lg
-                text-sm
-                font-semibold
-                transition-all
-
-                ${
-                  periodoGastos ===
-                  "historico"
-
-                    ? `
-                        !bg-[#102f4f]
-                        !text-white
-                        shadow-sm
-                        ring-1
-                        ring-[#63c8b2]
-                      `
-
-                    : `
-                        text-white/75
-                        hover:text-white
-                      `
-                }
-              `}
-            >
-
-              {
-                es
-                  ? "Histórico"
-                  : "History"
-              }
-
-            </button>
-
-          </div>
-
+          <SelectorPeriodo es={es} periodo={periodoGastos} inicio={rango.desde}
+            onChange={(periodo, desde, hasta) => { setRango({ desde, hasta }); setPeriodoGastos(periodo); }} />
         </div>
 
         <div

@@ -105,7 +105,11 @@ type ReportesProps = {
     | "semana_pasada"
     | "mes"
     | "anio"
-    | "historico";
+    | "historico"
+    | "personalizado";
+
+  fechaInicioPersonalizada?: string;
+  fechaFinPersonalizada?: string;
 
   lunesSemana: Date;
 
@@ -145,6 +149,8 @@ export default function Reportes({
   tratamientosFiltrados,
 
   periodo,
+  fechaInicioPersonalizada,
+  fechaFinPersonalizada,
 
   lunesSemana,
 
@@ -326,7 +332,9 @@ export default function Reportes({
     ).length;
 
   const etiquetaPeriodo =
-    (periodo === "semana" || periodo === "semana_pasada")
+    periodo === "personalizado"
+      ? `${fechaInicioPersonalizada || "—"} — ${fechaFinPersonalizada || "—"}`
+      :     (periodo === "semana" || periodo === "semana_pasada")
 
       ? `${lunesSemana.toLocaleDateString(
           locale,
@@ -367,6 +375,10 @@ export default function Reportes({
           : t("Histórico completo", "Complete history");
 
   function generarPDF() {
+    if (periodo === "personalizado" && (!fechaInicioPersonalizada || !fechaFinPersonalizada || fechaInicioPersonalizada > fechaFinPersonalizada)) {
+      alert(t("Selecciona un rango válido.", "Select a valid date range."));
+      return;
+    }
 
     const pdf =
       new jsPDF(
@@ -1178,7 +1190,9 @@ export default function Reportes({
     }
 
     const nombrePeriodo =
-      periodo === "semana"
+      periodo === "personalizado"
+        ? `personalizado_${fechaInicioPersonalizada || ""}_${fechaFinPersonalizada || ""}`
+        :       periodo === "semana"
         ? "semana"
         : periodo === "semana_pasada"
           ? "semana_pasada"

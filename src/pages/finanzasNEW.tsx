@@ -1,3 +1,4 @@
+import SelectorPeriodo from "../components/finanzas/SelectorPeriodo";
 import {
   useEffect,
   useState,
@@ -62,7 +63,8 @@ type PeriodoFinanzas =
   | "semana_pasada"
   | "mes"
   | "anio"
-  | "historico";
+  | "historico"
+  | "personalizado";
 
 export default function Finanzas() {
 
@@ -191,12 +193,19 @@ export default function Finanzas() {
     puedeVerCierre,
   ]);
 
-  const [
-    periodo,
-    setPeriodo,
-  ] = useState<PeriodoFinanzas>(
-    "semana"
-  );
+  type SeleccionPeriodo = { periodo: PeriodoFinanzas; inicio: string; fin: string };
+  const [selecciones, setSelecciones] = useState<Record<"resumen" | "reportes", SeleccionPeriodo>>({
+    resumen: { periodo: "semana", inicio: "", fin: "" },
+    reportes: { periodo: "semana", inicio: "", fin: "" },
+  });
+  const clavePeriodo = seccionActiva === "reportes" ? "reportes" : "resumen";
+  const seleccion = selecciones[clavePeriodo];
+  const periodo = seleccion.periodo;
+  const actualizarPeriodo = (cambios: Partial<SeleccionPeriodo>) => {
+    setSelecciones(prev => ({ ...prev, [clavePeriodo]: { ...prev[clavePeriodo], ...cambios } }));
+  };
+  const rangoValido = Boolean(obtenerFechaCalendarioMintOS(seleccion.inicio) &&
+    obtenerFechaCalendarioMintOS(seleccion.fin) && seleccion.inicio <= seleccion.fin);
 
   const [mesCierre, setMesCierre] = useState(() =>
     obtenerFechaCalendarioMintOS(new Date())!.slice(0, 7)
@@ -308,6 +317,8 @@ export default function Finanzas() {
     // El cierre mensual utiliza su propio período.
     periodo: seccionActiva === "cierre" ? "mes_cierre" : periodo,
     mesSeleccionado: mesCierre,
+    fechaInicioPersonalizada: seleccion.inicio,
+    fechaFinPersonalizada: seleccion.fin,
 
     tratamientos,
 
@@ -590,195 +601,8 @@ export default function Finanzas() {
 
                 </div>
 
-                <div
-                  className="
-                    inline-flex
-                    items-center
-                    self-start
-                    xl:self-center
-                    rounded-xl
-                    border
-                    border-white/20
-                    bg-white/10
-                    backdrop-blur-sm
-                    p-1
-                    shadow-sm
-                  "
-                >
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPeriodo(
-                        "semana"
-                      )
-                    }
-                    className={`
-                      px-4
-                      py-2
-                      rounded-lg
-                      text-sm
-                      font-semibold
-                      transition-all
-
-                      ${
-                        periodo ===
-                        "semana"
-
-                          ? `
-                              bg-white
-                              text-[var(--mint-navy)]
-                              shadow-sm
-                              ring-1
-                              ring-white/40
-                            `
-
-                          : `
-                              text-white/75
-                              hover:text-white
-                              hover:bg-white/10
-                            `
-                      }
-                    `}
-                  >
-
-                    {es ? "Semana" : "Week"}
-
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPeriodo("semana_pasada")}
-                    className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
-                      periodo === "semana_pasada"
-                        ? "bg-white text-[var(--mint-navy)] shadow-sm ring-1 ring-white/40"
-                        : "text-white/75 hover:text-white hover:bg-white/10"
-                    }`}
-                  >
-                    {es ? "Semana pasada" : "Last week"}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPeriodo(
-                        "mes"
-                      )
-                    }
-                    className={`
-                      px-4
-                      py-2
-                      rounded-lg
-                      text-sm
-                      font-semibold
-                      transition-all
-
-                      ${
-                        periodo ===
-                        "mes"
-
-                          ? `
-                              bg-white
-                              text-[var(--mint-navy)]
-                              shadow-sm
-                              ring-1
-                              ring-white/40
-                            `
-
-                          : `
-                              text-white/75
-                              hover:text-white
-                              hover:bg-white/10
-                            `
-                      }
-                    `}
-                  >
-
-                    {es ? "Mes" : "Month"}
-
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPeriodo(
-                        "anio"
-                      )
-                    }
-                    className={`
-                      px-4
-                      py-2
-                      rounded-lg
-                      text-sm
-                      font-semibold
-                      transition-all
-
-                      ${
-                        periodo ===
-                        "anio"
-
-                          ? `
-                              bg-white
-                              text-[var(--mint-navy)]
-                              shadow-sm
-                              ring-1
-                              ring-white/40
-                            `
-
-                          : `
-                              text-white/75
-                              hover:text-white
-                              hover:bg-white/10
-                            `
-                      }
-                    `}
-                  >
-
-                    {es ? "Año" : "Year"}
-
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPeriodo(
-                        "historico"
-                      )
-                    }
-                    className={`
-                      px-4
-                      py-2
-                      rounded-lg
-                      text-sm
-                      font-semibold
-                      transition-all
-
-                      ${
-                        periodo ===
-                        "historico"
-
-                          ? `
-                              bg-white
-                              text-[var(--mint-navy)]
-                              shadow-sm
-                              ring-1
-                              ring-white/40
-                            `
-
-                          : `
-                              text-white/75
-                              hover:text-white
-                              hover:bg-white/10
-                            `
-                      }
-                    `}
-                  >
-
-                    {es ? "Histórico" : "History"}
-
-                  </button>
-
-                </div>
+                <SelectorPeriodo es={es} periodo={periodo} inicio={seleccion.inicio}
+                  onChange={(periodo, inicio, fin) => actualizarPeriodo({ periodo, inicio, fin })} />
 
               </div>
 
@@ -890,6 +714,10 @@ export default function Finanzas() {
 
                       <>{es ? "Todos los registros" : "All records"}</>
                     }
+
+                    {periodo === "personalizado" && (rangoValido
+                      ? `${seleccion.inicio} — ${seleccion.fin}`
+                      : (es ? "Rango incompleto o inválido" : "Incomplete or invalid range"))}
 
                   </p>
 
@@ -1112,6 +940,7 @@ export default function Finanzas() {
           &&
 
           <Comisiones
+            pacientes={pacientes}
 
             doctores={
               doctores
@@ -1372,9 +1201,9 @@ export default function Finanzas() {
       tratamientosFiltrados
     }
 
-    periodo={
-      periodo
-    }
+    periodo={periodo}
+    fechaInicioPersonalizada={seleccion.inicio}
+    fechaFinPersonalizada={seleccion.fin}
 
     lunesSemana={
       periodo === "semana_pasada" ? lunesSemanaPasada : lunesSemana
