@@ -55,6 +55,42 @@ type PagoDoctorDetalle = {
 
 };
 
+type LiquidacionDoctor = {
+  id: number;
+  doctor_id: number;
+  moneda: string;
+  monto: number;
+  metodo_pago: string | null;
+  creado_at: string;
+};
+
+type PagoLiquidacionResumen = {
+  id: number;
+  monto_original: number | null;
+  moneda: string | null;
+};
+
+type LiquidacionDetalleDoctor = {
+  id?: number;
+  liquidacion_id: number;
+  pago_id: number;
+  tratamiento_id: number;
+  monto: number;
+  moneda_original: string | null;
+  monto_original: number | null;
+  tipo_cambio: number | null;
+  comision_bancaria: number | null;
+  laboratorio_recuperado: number | null;
+  especialista_recuperado: number | null;
+  laboratorio_pendiente: number | null;
+  especialista_pendiente: number | null;
+  base_comision: number | null;
+  base_comision_mxn: number | null;
+  porcentaje_doctor: number | null;
+  comision_calculada: number | null;
+  desglose_version: number | null;
+};
+
 type DoctorDetalleProps = {
 
   doctor: Doctor | null;
@@ -102,6 +138,81 @@ export default function DoctorDetalle({
   const [semanaSeleccionada, setSemanaSeleccionada] = useState("actual");
   const [monedaPrincipal, setMonedaPrincipal] = useState<"MXN" | "USD">("MXN");
   const [monedaSecundariaActiva, setMonedaSecundariaActiva] = useState(true);
+  const [liquidacionesDoctor, setLiquidacionesDoctor] = useState<LiquidacionDoctor[]>([]);
+  const [detallesLiquidaciones, setDetallesLiquidaciones] = useState<LiquidacionDetalleDoctor[]>([]);
+  const [pagosLiquidacion, setPagosLiquidacion] = useState<PagoLiquidacionResumen[]>([]);
+  const [estadoHistorialLiquidaciones, setEstadoHistorialLiquidaciones] = useState<"cargando" | "listo" | "error">("cargando");
+  const [detalleLiquidacionSeleccionado, setDetalleLiquidacionSeleccionado] = useState<{ liquidacion: LiquidacionDoctor; detalle: LiquidacionDetalleDoctor } | null>(null);
+
+  useEffect(() => {
+    let activo = true;
+
+    const cargarHistorialLiquidaciones = async () => {
+      setEstadoHistorialLiquidaciones("cargando");
+      const { data: liquidaciones, error: errorLiquidaciones } = await supabase
+        .from("mintos_liquidaciones_comisiones")
+        .select("id, doctor_id, moneda, monto, metodo_pago, creado_at")
+        .eq("doctor_id", doctor?.id ?? -1)
+        .order("creado_at", { ascending: false });
+
+      if (errorLiquidaciones) {
+        console.error("Error consultando historial de liquidaciones del doctor:", errorLiquidaciones);
+        if (activo) setEstadoHistorialLiquidaciones("error");
+        return;
+      }
+
+      const encabezados = (liquidaciones ?? []) as LiquidacionDoctor[];
+      if (encabezados.length === 0) {
+        if (activo) {
+          setLiquidacionesDoctor([]);
+          setDetallesLiquidaciones([]);
+          setPagosLiquidacion([]);
+          setEstadoHistorialLiquidaciones("listo");
+        }
+        return;
+      }
+
+      const ids = encabezados.map(item => item.id);
+      const { data: detalles, error: errorDetalles } = await supabase
+        .from("mintos_liquidaciones_comisiones_detalle")
+        .select("liquidacion_id, pago_id, tratamiento_id, monto, moneda_original, monto_original, tipo_cambio, comision_bancaria, laboratorio_recuperado, especialista_recuperado, laboratorio_pendiente, especialista_pendiente, base_comision, base_comision_mxn, porcentaje_doctor, comision_calculada, desglose_version")
+        .in("liquidacion_id", ids);
+
+      if (errorDetalles) {
+        console.error("Error consultando desglose de liquidaciones del doctor:", errorDetalles);
+        if (activo) setEstadoHistorialLiquidaciones("error");
+        return;
+      }
+
+      const detallesCargados = (detalles ?? []) as LiquidacionDetalleDoctor[];
+      const pagoIds = [...new Set(detallesCargados.map(item => Number(item.pago_id)).filter(Number.isFinite))];
+      let pagosCargados: PagoLiquidacionResumen[] = [];
+
+      if (pagoIds.length > 0) {
+        const { data: pagos, error: errorPagos } = await supabase
+          .from("pagos")
+          .select("id, monto_original, moneda")
+          .in("id", pagoIds);
+
+        if (errorPagos) {
+          console.error("Error consultando importes originales de pagos liquidados:", errorPagos);
+          if (activo) setEstadoHistorialLiquidaciones("error");
+          return;
+        }
+        pagosCargados = (pagos ?? []) as PagoLiquidacionResumen[];
+      }
+
+      if (activo) {
+        setLiquidacionesDoctor(encabezados);
+        setDetallesLiquidaciones(detallesCargados);
+        setPagosLiquidacion(pagosCargados);
+        setEstadoHistorialLiquidaciones("listo");
+      }
+    };
+
+    if (doctor?.id != null) void cargarHistorialLiquidaciones();
+    return () => { activo = false; };
+  }, [doctor?.id]);
 
   useEffect(() => {
     let activo = true;
@@ -1398,6 +1509,8 @@ const comisionGenerada = pago.comision_doctor_pagada
         </div>
 
         {aviso && <p role="status" className="p-4 mint-text-primary">{aviso}</p>}
+        {estadoHistorialLiquidaciones === "cargando" && <p role="status" className="px-4 pt-3 text-xs mint-text-muted">{t("Cargando desglose de liquidaciones…", "Loading settlement breakdown…")}</p>}
+        {estadoHistorialLiquidaciones === "error" && <p role="alert" className="px-4 pt-3 text-xs text-[var(--mint-danger)]">{t("No se pudo cargar el desglose de liquidaciones.", "Could not load settlement breakdown.")}</p>}
         <div className="overflow-x-auto">
 
           <table className="mint-table w-full text-sm">
@@ -1433,6 +1546,10 @@ const comisionGenerada = pago.comision_doctor_pagada
                   {t("Pago comisión", "Commission payment")}
                 </th>
 
+                <th className="p-4 text-center">
+                  {t("Desglose", "Breakdown")}
+                </th>
+
               </tr>
             </thead>
 
@@ -1446,7 +1563,7 @@ const comisionGenerada = pago.comision_doctor_pagada
 
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         className="
                           px-6
                           py-12
@@ -1673,6 +1790,26 @@ const comisionGenerada = pago.comision_doctor_pagada
                                 )
                             }
 
+                          </td>
+
+                          <td className="p-4 text-center">
+                            {movimiento.pagada && estadoHistorialLiquidaciones === "listo" && (() => {
+                              const detalle = detallesLiquidaciones.find(item => Number(item.pago_id) === Number(movimiento.pago.id));
+                              const liquidacion = detalle
+                                ? liquidacionesDoctor.find(item => Number(item.id) === Number(detalle.liquidacion_id))
+                                : undefined;
+                              return detalle && liquidacion ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setDetalleLiquidacionSeleccionado({ liquidacion, detalle })}
+                                  className="rounded-lg border border-[var(--mint-border-primary)] bg-[var(--mint-primary-soft)] px-4 py-2 text-sm font-bold text-[var(--mint-primary)] transition hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mint-primary)]"
+                                >
+                                  {t("Ver", "View")}
+                                </button>
+                              ) : (
+                                <span className="text-xs mint-text-muted">—</span>
+                              );
+                            })()}
                           </td>
 
                         </tr>
@@ -1941,6 +2078,90 @@ const comisionGenerada = pago.comision_doctor_pagada
         </div>
 
       </div>
+
+      {detalleLiquidacionSeleccionado && (
+        <div
+          className="fixed inset-0 z-[10050] flex items-center justify-center bg-[#081d30]/65 p-3 backdrop-blur-[2px] sm:p-5"
+          role="presentation"
+          onMouseDown={event => { if (event.target === event.currentTarget) setDetalleLiquidacionSeleccionado(null); }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("Desglose de liquidación", "Settlement breakdown")}
+            className="max-h-[88dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[var(--mint-border)] bg-[var(--mint-surface)] shadow-2xl"
+          >
+            <header className="sticky top-0 flex items-center justify-between gap-3 border-b border-white/15 bg-[linear-gradient(120deg,#163d58_0%,#1d6374_55%,#188b80_100%)] px-5 py-4 text-white">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/70">{t("Registro de liquidación", "Settlement record")}</p>
+                <h3 className="mt-1 text-lg font-bold">{t("Desglose del pago", "Payment breakdown")}</h3>
+              </div>
+              <button type="button" onClick={() => setDetalleLiquidacionSeleccionado(null)} className="rounded-lg border border-white/30 bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/20">{t("Cerrar", "Close")} ✕</button>
+            </header>
+            <div className="space-y-4 p-5">
+              {(() => {
+                const { liquidacion, detalle } = detalleLiquidacionSeleccionado;
+                const tratamiento = tratamientos.find(item => Number(item.id) === Number(detalle.tratamiento_id));
+                const paciente = tratamiento ? pacientes.find(item => Number(item.id) === Number(tratamiento.paciente_id)) : undefined;
+                const pagoReal = pagosLiquidacion.find(item => Number(item.id) === Number(detalle.pago_id));
+                const monedaOrigen = pagoReal?.moneda || detalle.moneda_original || liquidacion.moneda;
+                const filas: Array<[string, number | null, string]> = [
+                  [t("Importe cobrado al paciente", "Amount collected from patient"), pagoReal?.monto_original ?? null, monedaOrigen],
+                ];
+                if (detalle.desglose_version != null) {
+                  filas.push(
+                    [t("Comisión bancaria", "Bank fee"), detalle.comision_bancaria, monedaOrigen],
+                    [t("Laboratorio recuperado", "Lab recovered"), detalle.laboratorio_recuperado, monedaOrigen],
+                    [t("Laboratorio pendiente", "Lab outstanding"), detalle.laboratorio_pendiente, monedaOrigen],
+                    [t("Especialista recuperado", "Specialist recovered"), detalle.especialista_recuperado, monedaOrigen],
+                    [t("Especialista pendiente", "Specialist outstanding"), detalle.especialista_pendiente, monedaOrigen],
+                    [t("Base de comisión", "Commission base"), detalle.base_comision, monedaOrigen],
+                    [t("Base de comisión en MXN", "Commission base in MXN"), detalle.base_comision_mxn, "MXN"],
+                    [t("Comisión calculada", "Calculated commission"), detalle.comision_calculada, liquidacion.moneda],
+                  );
+                }
+                return (
+                  <>
+                    <div className="rounded-xl bg-[var(--mint-bg-soft)] p-4">
+                      <p className="font-bold mint-text-primary">{paciente?.nombre || t("Paciente no disponible", "Patient unavailable")}</p>
+                      <p className="mt-1 text-sm mint-text-secondary">{tratamiento?.tratamiento || `${t("Tratamiento", "Treatment")} #${detalle.tratamiento_id}`}</p>
+                      <div className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                        <p><span className="mint-text-muted">{t("Fecha", "Date")}:</span> <strong>{formatoFechaHora(liquidacion.creado_at)}</strong></p>
+                        <p><span className="mint-text-muted">{t("Método", "Method")}:</span> <strong>{liquidacion.metodo_pago || "—"}</strong></p>
+                        <p><span className="mint-text-muted">{t("Liquidación", "Settlement")}:</span> <strong>#{liquidacion.id}</strong></p>
+                        <p><span className="mint-text-muted">{t("Tipo de cambio", "Exchange rate")}:</span> <strong>{detalle.tipo_cambio == null ? "—" : formatoMonto(Number(detalle.tipo_cambio))}</strong></p>
+                      </div>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {filas.map(([etiqueta, valor, moneda]) => (
+                        <div key={etiqueta} className="rounded-xl border border-[var(--mint-border)] px-3 py-3">
+                          <p className="text-xs mint-text-muted">{etiqueta}</p>
+                          <p className="mt-1 font-semibold mint-text-primary">{valor == null ? "—" : `$${formatoMonto(Number(valor))} ${moneda}`}</p>
+                        </div>
+                      ))}
+                      {detalle.desglose_version != null && (
+                        <div className="rounded-xl border border-[var(--mint-border)] px-3 py-3">
+                          <p className="text-xs mint-text-muted">{t("Porcentaje del doctor", "Doctor percentage")}</p>
+                          <p className="mt-1 font-semibold mint-text-primary">{detalle.porcentaje_doctor == null ? "—" : `${formatoMonto(Number(detalle.porcentaje_doctor))}%`}</p>
+                        </div>
+                      )}
+                      <div className="rounded-xl border border-[var(--mint-success-border)] bg-[var(--mint-success-bg)] px-3 py-3">
+                        <p className="text-xs text-[var(--mint-success)]">{t("Importe liquidado", "Settled amount")}</p>
+                        <p className="mt-1 text-lg font-bold text-[var(--mint-success)]">${formatoMonto(Number(detalle.monto || 0))} {liquidacion.moneda}</p>
+                      </div>
+                    </div>
+                    {detalle.desglose_version == null ? (
+                      <p className="rounded-xl border border-[var(--mint-warning-border)] bg-[var(--mint-warning-bg)] p-3 text-sm text-[var(--mint-warning)]">{t("Liquidación histórica anterior a los snapshots. El desglose detallado no está disponible y no se reconstruirá con reglas actuales.", "Historical settlement predates snapshots. Detailed breakdown is unavailable and will not be reconstructed using current rules.")}</p>
+                    ) : (
+                      <p className="text-xs text-[var(--mint-success)]">{t("Desglose histórico guardado · Versión", "Saved historical breakdown · Version")} {detalle.desglose_version}</p>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+          </section>
+        </div>
+      )}
 
     </div>
 
